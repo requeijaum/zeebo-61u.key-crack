@@ -4867,15 +4867,21 @@ Três fatos medidos no decomp:
 
 1. **O buffer é alocado com o tamanho declarado do arquivo** (`FUN_0005c1ec`:
    `iVar6 = size - *(int*)hdr - 0xc`, `alloc(iVar6)`, `read(iVar6)`).
-2. **O parser nunca recebe o fim do buffer.** `FUN_00058658` só leva `&cursor` — não há
-   comparação entre o cursor e o limite da alocação em ponto nenhum da cadeia.
+2. **O parser nunca recebe o fim do buffer.** `FUN_00058658` só leva `&cursor`, e **não
+   localizei** comparação entre o cursor e o limite da alocação em nenhum dos cinco pontos
+   da cadeia (a ausência, aqui, não prova ausência — é o mesmo cuidado do §53g).
 3. **A contagem que controla a escrita é `ushort` lida do próprio arquivo** (`blob+4`), e o
-   laço escreve `count` ponteiros de 4 bytes a partir de `blob+0xc` → `blob+0x34`.
+   laço escreve `count` ponteiros de 4 bytes no array cuja base é o **cursor depois da
+   caminhada de hierarquia** — não `blob+0x34`: `FUN_0004b45c` deixa o cursor em `blob+0x34`
+   e `FUN_0004b750` soma `hierarchy_count * 0x9c` (mais `meta_count * 0x10`, se houver), então
+   no arquivo de fábrica (`h = 4`) a base real é `blob + 0x2A4`. O ponteiro fica em
+   `blob+0x0C`.
 
 Logo, um `.qxm` curto com `count` grande faz o laço escrever **além do fim do heap**: são
-`count * 4` bytes de ponteiros `blob+offset` (valores crescentes, alinhados a 4) a partir de
-`blob+0x34`. O tamanho do excesso é escolhido pelo `count` do arquivo — de bytes até dezenas
-de KB.
+`count * 4` bytes de ponteiros `blob+offset` (valores crescentes, alinhados a 4) a partir da
+base do array de materiais — o cursor após a hierarquia (`blob+0x2A4` no arquivo de fábrica;
+o campo `blob+0x0C` guarda esse ponteiro). O tamanho do excesso é escolhido pelo `count` do
+arquivo — de poucos bytes até ~256 KB (o campo é `ushort`, máximo 0xFFFF).
 
 Analogamente, `FUN_0004b750` multiplica contagens (`hierarchy count * 0x9c`,
 `meta count * 0x10`) para avançar o cursor, com inteiro de 32 bits e sem teto — o mesmo
@@ -4898,15 +4904,20 @@ tinha como ser lido por ele (offset = endereço).
 ## 62. Bancada zeebx 0.6.0: o campo é consumido, o estouro não é observável
 
 Primeira rodada real, `zeebx-headless 0.6.0` (o `zeebx` do `~/.local/bin` é 0.3.3, não
-serve), pacote Z-Wheel Brazil, vídeo `none`, dump PNG, 40 s por variante. Passos em
-`docs/qxm_poc.md`.
+serve), pacote Z-Wheel Brazil, vídeo `none`, dump PNG, 40–45 s por variante. Passos em
+`docs/qxm_poc.md`. Contagem de quadros distintos **exaustiva** (hash de todos os quadros):
 
-| variante | alteração | frames | imagens distintas | fim |
-|---|---|---|---|---|
-| base | — | 1674 | 15 | carrossel 3D animado ("Doom RPG (patched)") |
-| pocA | `count` (arq. `0x7C`) = 0x2000 | 2486 | 3 | tela branca estática |
-| pocB | `count` = 0xFFFF | 1929 | 3 | tela branca estática |
-| pocC | magic `XXXX` | 1923 | 3 | tela branca estática |
+| variante | alteração | quadros | distintos | estabiliza no quadro | fim |
+|---|---|---|---|---|---|
+| base | — | 1674 | 145 | 1673 (não estabiliza) | carrossel 3D animado ("Doom RPG (patched)") |
+| pocA | `count` (arq. `0x7C`) = 0x2000 | 2486 | 4 | 470 | tela branca estática |
+| pocB | `count` = 0xFFFF | 1929 | 3 | 469 | tela branca estática |
+| pocC | magic `XXXX` | 1923 | 3 | 461 | tela branca estática |
+
+Retificação: a primeira versão desta tabela trazia "15" e "3", tirados por **amostragem** de
+quadros (`fs[::n//60]`) e apresentados como exatos. A contagem acima é exaustiva; os valores
+antigos estavam subestimados. A conclusão não muda, mas o dado era impreciso — e um dado
+impreciso num documento que se quer verificável é pior que a ausência do dado.
 
 Correção de layout, medida: o blob **não** começa em `0x18`; começa em `0x0C + hdr[0]`
 (`hdr[0] = 0x6C` no arquivo de fábrica) = **`0x78`**. Contagem de materiais em `0x7C`,

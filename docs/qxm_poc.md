@@ -77,14 +77,20 @@ Escalonar o `count` (256 → 1024 → 8192 → 0xFFFF) para separar "carrega" de
 - O `count` controla o **tamanho** do estouro; os **bytes** escritos são `blob+offset`. Para
   virar execução é preciso um objeto adjacente cujo campo seja usado como ponteiro.
 
-## Resultado da primeira rodada (zeebx-headless 0.6.0, 40 s cada)
+## Resultado da primeira rodada (zeebx-headless 0.6.0, 40–45 s cada)
 
-| variante | alteração | frames | imagens distintas | fim |
-|---|---|---|---|---|
-| base | nenhuma | 1674 | 15 | carrossel 3D animado, "Doom RPG (patched)" |
-| pocA | `count` = 0x2000 | 2486 | 3 | tela branca estática (barra 3G + Z-Credits, sem conteúdo) |
-| pocB | `count` = 0xFFFF | 1929 | 3 | idem |
-| pocC | magic `XXXX` | 1923 | 3 | idem |
+Quadros distintos por hash exaustivo de todos os quadros; "estabiliza" = primeiro quadro a
+partir do qual nada mais muda.
+
+| variante | alteração | quadros | distintos | estabiliza | fim |
+|---|---|---|---|---|---|
+| base | nenhuma | 1674 | 145 | 1673 (não estabiliza) | carrossel 3D animado, "Doom RPG (patched)" |
+| pocA | `count` = 0x2000 | 2486 | 4 | 470 | tela branca estática (barra 3G + Z-Credits, sem conteúdo) |
+| pocB | `count` = 0xFFFF | 1929 | 3 | 469 | idem |
+| pocC | magic `XXXX` | 1923 | 3 | 461 | idem |
+
+Retificação: a primeira versão desta tabela trazia 15 e 3, obtidos por **amostragem**
+(`fs[::n//60]`) e escritos como se fossem exatos. A contagem correta é a acima.
 
 Leitura honesta: **o campo é consumido** (mudar só ele muda o comportamento; a base anima e
 as três variantes param), mas **o emulador não distingue o estouro do erro limpo** — pocA,
