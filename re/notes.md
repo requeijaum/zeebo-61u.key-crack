@@ -4633,3 +4633,105 @@ O que **falta** para fechar (não feito nesta rodada): ler o `CodeSigPolicy` e v
 condições levam a "não exigir assinatura" (listas de classe, flag de serviço digital,
 presença de arquivo de policy), e confirmar quem chama `BREWSigVerify` no load de um módulo
 de `/mod`. É a diferença entre "instalar não roda" e "instalar roda".
+
+## 59. O ponto de decisão da assinatura: dois padrões de atributo pulam a falha
+
+Continuação da caça (pedido: "tente tudo"). O bloco `0x101e9xxx` é o **verificador**
+(`CodeSigVerify.c`), e dentro dele está a decisão:
+
+```
+0x101e95f4  fn~ (r0 = lista de módulos, r1 = contexto)
+   ...      percorre [lista+0x44] entradas de 0x18 B em [lista+0x48],
+            casa por class id (0x101da810) e guarda entry[0x14] em [0xB8+ctx]
+   ...      chama o carregador por PLT: 0x101dc39c / 0x101dc3a4
+0x101e9700  ldr r0,[sp] ; ands r0,r1
+0x101e9704  movs r1,#3  ; lsls r1,#0xe   -> r1 = 0x0000C000
+0x101e9708  cmp  r0,r1
+0x101e970a  beq  0x101e971c             ; (atrib & 0xC000) == 0xC000  -> ACEITA
+0x101e970c  movs r1,#0xf ; lsls r1,#0xc  -> r1 = 0x0000F000
+0x101e9712  ands r0,r1
+0x101e9714  movs r1,#7  ; lsls r1,#0xd   -> r1 = 0x0000E000
+0x101e9718  cmp  r0,r1
+0x101e971a  bne  0x101e9724             ; != 0xE000 -> cai na falha
+0x101e971c  movs r0,#1 ; strb r0,[0xB5+ctx]   ; marca "ok" e PULA a falha
+0x101e9722  b    0x101e9792
+0x101e9724  ...  bl 0x101e924c  ("Sig failed (%d), unloading %s")
+```
+
+Leitura: o verificador não é binário — ele aceita **dois padrões do campo de atributos**
+(`0xC000` e `0xE000`, ou seja bits 15-14 e 15-13) sem passar pelo caminho de falha, marcando
+um byte de estado em `[0xB5+ctx]`. Qualquer outro padrão cai em
+`fn~0x101e924c` → "Sig failed (%d), unloading %s" → módulo descarregado.
+
+Isso é exatamente o tipo de decisão que a rota "instalar `.mod` sem assinatura" precisaria
+atravessar: se esses bits vierem do **header do `.mod`** (e não de uma tabela assinada), um
+módulo pode se declarar de uma categoria aceita. É a hipótese mais forte do projeto até
+agora — e a mais perigosa de afirmar sem prova.
+
+Estado honesto (o que NÃO está provado):
+
+- não está provado que este bloco seja o caminho de load de módulo de `/mod` (ele processa
+  uma lista de módulos com class id; pode ser a lista de boot do sistema);
+- não está provado que `[sp]` nesse ponto seja o atributo vindo do header do arquivo;
+- não está provado que o crypto (RSA/hash) não aconteça antes, em `fn~0x101e924c` ou nos
+  PLTs `0x101dc39c`/`0x101dc3a4`.
+
+Próximo passo curto e decisivo: ler `fn~0x101e924c` (o reporter) e o PLT `0x101dc39c`, e
+ver se ali há verificação criptográfica; e achar quem preenche `[sp]` antes de `0x101e9700`.
+
+### 59b. A cadeia de verificação, resolvida até o fim
+
+Os PLTs resolvem assim (palavra imediatamente após o stub `ldr pc,[pc,#-4]`):
+
+```
+0x101dc354 -> 0x10D4E9A5   verificador (é um dos três ".sig" do §13!)
+0x101dc35c -> 0x109AA431   logger (printf)
+0x101dc364 -> 0x10F467D5   unload do módulo
+0x101dc39c -> 0x10F465A1   abre/parseia o arquivo de assinatura
+0x101dc3a4 -> 0x10D4E891   verificação propriamente dita
+```
+
+E `fn~0x101e924c` (o reporter) é:
+
+```
+[0xB6+ctx] == 1 ? -> sai (já tratado)
+bl PLT 0x101dc354   ; verifica
+se retorno == 0 -> sucesso: [r5+0x24] & 2 -> marca [0x4C+r4]=1 e chama 0x101ea90c
+se retorno != 0 -> "Sig failed (%d), unloading %s" ; PLT 0x101dc364 (unload)
+```
+
+O verificador `0x10D4E9A4` (Thumb) faz, na ordem:
+
+```
+copia a string ".sig" (0x10C54F2C, 24 B) para o stack
+0x10d438d4(module+0xe8)            ; resolve base/caminho do módulo
+0x10f465a0(module, module->8, ..., ".sig", ...)   ; abre o .sig AO LADO do módulo
+0x10d4e890(...)                    ; verifica a assinatura contra o conteúdo
+```
+
+Se o `.sig` **não** abre, o fluxo vai para `0x10d4ea1c`, que consulta outra coisa
+(`src\CoService.c:1470`, constante `0x1020726`) e **pode** cair em `0x10d4ebb2` (falha).
+Ou seja: a assinatura é um arquivo **separado**, `nome.sig`, ao lado do `.mod` — não um
+bloco dentro do `.mod`.
+
+Isso reorganiza a hipótese de bypass em duas, e as duas são testáveis:
+
+1. **Atributo** (`0xC000`/`0xE000`): o caminho curto que pula a verificação inteira. Depende
+   de o campo vir do header do arquivo (não provado).
+2. **`.sig` forjado/ausente**: se a ausência do `.sig` for tratada como "não assinado,
+   permitido" em alguma categoria, basta não fornecer o arquivo — não precisa de chave
+   nenhuma, só de saber qual categoria o loader aceita. O caminho `CoService.c:1470` é onde
+   essa decisão mora.
+
+Ambas continuam **hipótese** até alguém rodar um `.mod` no console (ou o LLE bootar).
+
+Superfícies de configuração que apareceram no caminho (todas candidatas, nenhuma testada):
+
+```
+fs:/sys/brewconfig.dat        fs:/sys/download/autoupgrade.dat
+fs:/sys/download/reregister.dat   fs:/sys/priv/prefs.dat
+brew/lctsys/sysconfig/cursyscfg.dat   brew/lctsys/sysconfig/oldsyscfg.dat
+lctsys/imsi.dat   lctsys/61s.dat   /lctsys/flixfile.dat
+LCT_PEKTest tDownloadInfo.nPolicy = %d      (0x10167104)
+App LicensePolicy fail...                   (0x103e9598)
+```
