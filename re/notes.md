@@ -4030,3 +4030,43 @@ teve de passar por isso. Duas perguntas a ele:
 Se a resposta for "não pediu nada", o gate de SPC não se aplica ao Zeebo e a premissa
 "DIAG ⇒ escrita em EFS" ganha evidência [D] forte. Se pediu, o SPC entra na lista de
 alvos — e `000000`/`0000` costuma ser o default de fábrica.
+
+# 50. Resposta do Pedro (2026-11-30 22:35): sem SPC, e a chave está na raiz
+
+## 50a. [D] RevSkills não pede SPC
+
+> "Revskill não pede nada, eu só acesso os arquivos internos por ele e é isso"
+
+Isso remove o gate de SPC da lista de riscos (§49c) para as operações que ele fez
+(listar, ler e **gravar** arquivo interno — ele já tinha escrito a chave). Não prova que
+*toda* escrita passa sem SPC, mas prova que a escrita de arquivo no EFS pela porta DIAG
+não exige SPC neste console. A premissa central ("porta ⇒ escrita em EFS") passa a ter
+[D] direto, não inferência.
+
+Ressalva honesta: ele acessou com a porta **já aberta**. Continua em aberto se o
+*primeiro* acesso precisaria de algo mais — mas não há razão para supor que sim.
+
+## 50b. [D]+[I] `mcp` é a **raiz do EFS**, não um subdiretório — e isso reconcilia tudo
+
+Pedro: *"61u.key fica já raiz da Nand"*. Isso parecia contradizer o nosso
+`fs:/mcp/61u.key`, até cruzar com o blob de ACL (`0x102F9438`), que lista:
+
+```
+:/   :/mif   :/mod   :/sys   :/sys/priv   :/sys/download
+:/shared   :/ringers   :/address   :/card0
+```
+
+e **não** lista `mcp`. Mas as strings do APPS mostram `fs:/mcp/mod` e `fs:/mcp/mif` —
+os mesmos `mod` e `mif` da ACL. Conclusão: **`fs:/mcp/` é o nome BREW da raiz do EFS**
+(`/`), e `mcp` nunca foi um diretório real.
+
+Consequências:
+
+1. `fs:/mcp/61u.key` = **`/61u.key` no EFS** = exatamente o que o Pedro vê na raiz pelo
+   RevSkills. As duas fontes concordam.
+2. O blob de 10 linhas **não está incompleto** (§48a ficou com essa dúvida): `mcp` não
+   aparece porque é o `/`. A linha `:/` com flags `r`/`r` é a que governa o volume `mcp`.
+3. O Teste 6 (apagar a chave) é apagar `/61u.key` no EFS — sem SPC, sem caminho
+   `mcp/` intermediário.
+4. A cópia do cartão para a raiz do EFS é a mesma operação que o `check_61u_key` compara:
+   interno = `/61u.key` (volume `mcp`), cartão = `/card0/61u.key`.

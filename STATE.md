@@ -36,6 +36,8 @@ derivada de IMEI **[I §28c; D relato de ex-desenvolvedor e de bancada]**.
 | qualquer valor de chave é aceito; o par é o que importa | [D] Pedro (RevSkills, 2026-11-30) + [I] ausência de validação §28c |
 | o `usb.key` de 1.1.1 está morto em 1.1.2 (zero chamadores) | [I] `0x107639DA`, §36g |
 | o console lê 16 caminhos de `card0`, não 3 | [S] §47d |
+| `fs:/mcp` é a **raiz do EFS** (`/`), não um diretório: `fs:/mcp/61u.key` = `/61u.key` | [I] `fs:/mcp/mod`↔`:/mod` no blob de ACL §50b + [D] Pedro |
+| RevSkills escreve arquivo no EFS **sem pedir SPC** | [D] Pedro (2026-11-30 22:35) §50a |
 | a checagem roda na **inicialização do cartão**, não num applet | [I] `bl` em `0x108D2694` dentro de `fn~0x108D25C2` ("Initialization CardStatus") §48k |
 | `0x10AF1534` = `OEMFS_Test(path)`; devolve status `0x0D` quando não resolve | [I] log `"OEMFS_Test(%s)"` §48f |
 
@@ -47,6 +49,7 @@ derivada de IMEI **[I §28c; D relato de ex-desenvolvedor e de bancada]**.
   resolvida estaticamente; §39b.
 - **[H]** o mapa de portas persiste entre boots (§31d) e o hook do `+LCTUSBDISABLE`
   pode só relê-lo, em vez de habilitar.
+- **Resolvido:** o blob de ACL de 10 linhas está completo; `mcp` é o `/` (§50b).
 - **[H]** as strings de ACL em `0x102F956D` são política parseada em runtime (vs. log de
   tabela compilada); `/mcp` não aparece nelas; §48a.
 - **Resolvido (era [H]):** `0x10AF1534` = **`OEMFS_Test(path)`** — resolve o caminho e faz
