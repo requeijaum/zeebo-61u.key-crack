@@ -119,10 +119,9 @@ seguinte. Se o alvo for `card0`, nada muda e a chave interna continua lá.
 
 ## Teste 6 — confirmar o fail-open apagando a chave (só com DIAG já aberto)
 
-Com a porta DIAG aberta (por qualquer meio), apague `/61u.key` no EFS via RevSkills/diag-FS —
-`fs:/mcp/` é só o nome BREW da raiz, o arquivo aparece como `61u.key` na raiz, e o RevSkills
-não pede SPC (§50a/§50b).
-reinicie **sem** cartão.
+Com a porta DIAG aberta (por qualquer meio), apague `/61u.key` no EFS via RevSkills/diag-FS
+e reinicie **sem** cartão. `fs:/mcp/` é só o nome BREW da raiz — o arquivo aparece como
+`61u.key` na raiz — e o RevSkills não pede SPC (§50a/§50b).
 
 **Predição [I §30e]:** a porta continua aberta, agora permanentemente e sem cartão.
 Este é o teste que fecha o §30e em bancada e o que a comunidade fez por hardware.
