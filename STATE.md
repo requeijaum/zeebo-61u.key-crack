@@ -61,6 +61,7 @@ derivada de IMEI **[I §28c; D relato de ex-desenvolvedor e de bancada]**.
 | a verificação de assinatura do loader é **obrigatória**: o próprio Z2Shell só roda `.mod` próprio com patch JTAG em `0x10d4ea1c` (`movs r5,#0; b`) | [D] `external/upstream/Z2Shell/ANALISE_Z2SHELL.md`, §60 |
 | logo, a rota "EMApplet copia `.mod` para `/mod`" **não é entrada**, é saída: exige primitiva de execução antes | [I] §60 |
 | o parser do `.qxm` (`FUN_00058658`, `QXModelSerialize.c`) usa contagem `ushort` do arquivo para escrever `count*4` ponteiros no blob, **sem comparar com o fim da alocação** | [I] decomp `tectoy.mod`, §61 |
+| bancada do PoC: `zeebx-headless 0.6.0` + `out/qxm-poc/base.zip` + `config-poc.ini` (vídeo `none`, dump png) — passos em `docs/qxm_poc.md` | [D] `docs/qxm_poc.md` |
 
 ## 3. Inferido (não é fato)
 
