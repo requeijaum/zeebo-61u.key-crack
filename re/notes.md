@@ -4347,3 +4347,11 @@ O que falta é o journal do EFS2 (A5b) ou a captura com a porta aberta (Teste 7 
 `docs/dia_do_console.md`). Para o Teste 7 já existe `tools/rdm_map_probe.py`, que lê a
 captura, tenta os layouts plausíveis (u8/u16/u32 por serviço, pares service→device) e
 traduz cada valor pelo nome da tabela de 24 devices.
+
+4. **O conteúdo são ids, não nomes.** Varrendo toda a partição do modem por `USB SER1`,
+   `NULL DEV`, `UART1`, `APPS uP DATA`: zero ocorrências. O arquivo não guarda a tabela de
+   nomes (ela fica só na AMSS, `0x143b…`/`0x17567744`); guarda ids numéricos.
+5. **Tamanho provável.** A tabela espelhada em RAM (`0x17765958`, lida por
+   `0x16e07188`+ com `lsls r0,r0,#4`) tem passo de **16 bytes** × 24 slots = **0x180
+   (384 B)**. Se o arquivo for essa tabela serializada, o teste 7 deve capturar ~384 B;
+   capturas muito menores (24/48 B) indicam u8/u16 por serviço, sem os campos extras.

@@ -143,7 +143,9 @@ gerações no dump 1.1.2. Falta o **formato**. Este teste tira o formato com dua
 
 **Predição [I §53]:** um único byte (ou um slot u16/u32) muda entre as capturas e o valor
 novo é o id do device escolhido — `6` para USB SER1, `1` para UART1 (tabela `RDM_DEV_MAP`,
-24 nomes, §48c). O índice do slot é o número do serviço.
+24 nomes, §48c). O índice do slot é o número do serviço. Tamanho esperado: **384 B**
+(24 × passo de 16 B, a tabela espelhada em `0x17765958`) ou, se for u8/u16 por serviço,
+24/48 B. O arquivo **não** contém nomes de device (§53e).
 
 **O que cada desfecho decide:**
 
