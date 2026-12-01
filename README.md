@@ -170,6 +170,8 @@ há estrutura de timestamp nem CRC. `61s.dat` é PIN de SIM, não tem relação.
 
 ## Licença
 
-Pesquisa e preservação de hardware abandonado. O Zeebo é um console descontinuado; nada
-aqui distribui software licenciado da TecToy ou da Qualcomm. O material importado do
-Z2Shell mantém a licença de origem — confira antes de reaproveitar.
+Pesquisa e preservação de hardware abandonado. O Zeebo é um console descontinuado. As
+imagens do firmware **não** estão no repositório: `firmware/` guarda symlinks para o seu
+dump local, e o que está versionado são extratos de strings derivados delas, para
+análise. O material importado do Z2Shell mantém a licença de origem — confira antes de
+reaproveitar.
