@@ -4106,3 +4106,130 @@ essa é a pergunta do A5/A11.
 Ou seja: dos dois itens estáticos que eu tinha como "decidem caminho", um já estava
 respondido por campo (19) e o outro é uma variação do A5 (20). **Não há mais item estático
 capaz de decidir o projeto.** O que sobra é Ghidra no `rdevmap` (A5) e bancada.
+
+# 52. RDevMap: o serviço, os 16 procedimentos e o proxy APPS↔AMSS (2026-11-30)
+
+Sessão da branch `a5-rdevmap-efs`. O §48j tinha concluído que só Ghidra acharia o
+`rdevmap` porque os registros de log não têm `ldr`. Isso continua verdade para o **log**;
+não era verdade para a **registração** do serviço, que tem `adr` vivo.
+
+## 52a. O serviço RDEVMAP está localizado — sem Ghidra [I]
+
+O registro de log `unable to register (RDEVMAPPROG, RDEVMAPVERS, sm).` aparece duas vezes
+na AMSS: `0x170a2de3` (só ponteiro de record) e `0x172e2750` (**`adr` vivo** em
+`0x172e263a`, dentro de `fn~0x172e25dc`). A função de registro monta a chamada:
+
+```
+0x172e25f0  svctcp/svcudp_create(0,0)        -> r4 (xprt)
+0x172e2614  ldr r1, [0x172e2744] = 0x30000010   ; prog
+0x172e2616  ldr r3, [0x172e2748] = 0x172e2451   ; dispatch (Thumb, bit0)
+0x172e261c  blx 0x17252bac                       ; svc_register(xprt, prog, 0, dispatch, -3)
+```
+
+`0x172e2450` é o dispatcher gerado: lê `rq_proc` (`[xprt+8]`), compara com `0x10`, indexa
+a tabela de bytes em `0x172e2470` (`ldrb`/`adds r3,r3,r3`/`add pc,r3`) e o default
+`0x172e2500` é o `svcerr_noproc`. Os 16 procedimentos:
+
+```
+proc 0 0x172e2404   proc 4 0x172e2070    proc 8  0x172e1bca   proc 12 0x172e1420
+proc 1 0x172e23b4   proc 5 0x172e1f00    proc 9  0x172e1b1e   proc 13 0x172e1374
+proc 2 0x172e22d8   proc 6 0x172e1e78    proc 10 0x172e18f4   proc 14 0x172e12c8
+proc 3 0x172e21fc   proc 7 0x172e1cea    proc 11 0x172e1738   proc 15 0x172e121c
+```
+
+**`0x30000010` = RDEVMAPPROG, confirmado pelo lado do cliente** [I]: o stub do APPS que o
+§32b identificou (`fn~0x103693e8`, o callee do PLT `0x1079e4a0`) carrega esse literal em
+`0x1036942a`. É o programa que o `check_61u_key` chama.
+
+## 52b. O serviço da AMSS não abre porta: ele delega ao APPS [I]
+
+Cada caso do dispatcher é um wrapper gerado: `svc_getargs` (3 args), leitura do resultado
+via ops do xprt, e delegação. Exemplo, **proc 2** (`0x172e22d8`):
+
+```
+0x172e22e4  blx 0x17253854        ; svc_getargs(arg1)
+0x172e2304  blx 0x17253854        ; svc_getargs(arg2)
+0x172e2326  blx r2 (xprt->ops[0x60]); svc_getargs(arg3)
+0x172e233e  ldr r0, [0x172e1fa3]  ; handler local (Thumb)
+0x172e2344  blx 0x17335d1c        ; chama o handler com (xprt, arg)
+```
+
+O handler `0x172e1fa2` tem as strings `rdm_assign_port_cb_type_clnt_0: RPC call rejected`
+(`0x172e2028`) e `... Error on server side` (`0x172e2050`) — é um stub de **cliente**, e
+o programa que ele chama é `0x31000010` (`lit @0x172e1fc6`). O mesmo padrão aparece no
+**proc 12**: `lit 0x31000010 @0x172e1694` e logs `rdm_srv_func_ptr_multi_dev_type_clnt_0`.
+
+Do outro lado, `0x31000010` é **servido pelo APPS**: `fn~0x1036b0a0` (arquivo
+`rdevmap_clnt.c`, `0x103692b4`) registra `prog=0x31000010` com dispatch `0x1036af36`
+(`lit @0x1036b0d6`/`0x1036b0d8`), e o APPS tem `rdm_assign_port_cb_type_svc_0` (lado
+serviço) além dos clientes.
+
+Leitura: o RDEVMAP da AMSS é um **proxy**. A atribuição de device é executada no lado
+APPS, onde estão o controle físico dos devices e o menu `SIO Configuration > Port Map`
+(`"Port Map"`, `"Changing Port Map Device, Please Wait"`, `"Port Map Changed, Please
+Reset the Phone"`). Nome do programa `0x31000010` = **RDEVMAPCB** é [H] — a evidência é
+de papel (serviço no APPS, cliente na AMSS), não de header.
+
+## 52c. A implementação viva do rdm fica em `0x16e06xxx` — e não toca em EFS [I]
+
+```
+0x16e073fc  rdm_assign_port(service, device, cb)
+            0x16e07428  cmp r5,#0x11     ; service < 17
+            0x16e07408  cmp r4,#0x18     ; 0 < device < 24
+            0x16e0744a  bl 0x16e073d2    ; RDM_SRV_USE_DEV(service) -> máscara
+            0x16e07478  grava {1, service, 0, service, device, cb@+8} no estado global
+            0x16e0748c  bl 0x16e06fb4    ; open/close da porta
+            0x16e0749a  bl 0x16e072f8
+            0x16e074a8  blx r3 = cb(-1, service, 0)  quando a atribuição falha
+```
+
+`0x16e06fb4` é o open/close de porta: valida `(port_cmd, device, service)`, exige o
+estado `RDM_OPENING/CLOSING/INIT` coerente (`Assertion (port_cmd == RDM_OPEN_PORT) ...`),
+indexa a tabela por serviço (stride 16) e chama `open_func`/`close_func` registrados
+(+4/+8) — é a origem de `null open_func`, `null close_func`, `Open and close callbacks
+not registered`. `0x16e074ae` inicializa `state=4` se estiver zero, sob lock
+(`0x16e9b04c/54/5c`). O getter de nome de device (`0x16e07bfa`) usa `RDM_DEV_MAP`
+(`0x17567744`, 24 ponteiros para o bloco `0x143b…`).
+
+**O negativo que importa:** varrendo `0x16e06000–0x16e08000`, os únicos callees fora do
+cluster são Rex/log/IPC (`0x16e9axxx`, `0x16ef0xxx`, `0x16fde8xx`, `0x170634xx`). **Não há
+`fs_open`/`fs_write`/`fs_close` nem path literal nesse cluster.** A persistência em EFS
+não está na implementação viva do rdm.
+
+## 52d. As strings de EFS do §48j pertencem a uma segunda cópia do `rdevmap.c`
+
+O bloco `0x143b…` (nomes de device + `can't create efs file, %d` `0x143bd88` +
+`fs_open/fs_close: errcode` `0x143be3d`/`0x143be28` + `srv: %d fail to open port`
+`0x143c2f6`) tem asserts **com parênteses**; a cópia de `0x16e07258`/`0x16e07694` tem os
+mesmos asserts **sem parênteses**. São compilações diferentes do mesmo arquivo. O prólogo
+de 16 bytes de `rdm_assign_port` aparece **uma única vez** na imagem (`0x16e073fc`), então
+a cópia de `0x143b` não é gêmea byte-a-byte — não foi localizada nesta sessão.
+
+A5 continua aberto, com alvo novo, em ordem:
+
+1. **APPS** — se o `AUXSETTINGS` (SIO Configuration > Port Map) persiste o mapa, é lá que
+   se escreve; é o candidato mais forte depois de 52b, e é o único lado com as strings de
+   menu e com o serviço de callback.
+2. **A segunda cópia do `rdevmap.c`** (`0x143b…`), cujo log foi compilado fora e que não
+   tem âncora estática.
+
+Não confundir os vizinhos que apareceram no caminho: `ports.cfg` e
+`fs:/~0x0101730f/devalias.txt` são do **BTILPortMgr** (Bluetooth, `BTILDispatcher\
+BTILPortMgr.c`), e `Persistence.db` é do framework BREW. Nenhum é o mapa do RDM.
+
+## 52e. Ferramenta, e duas armadilhas de ferramenta
+
+`tools/rdm_svc_map.py` (novo) decodifica a tabela de casos do dispatcher, lista os 16
+procedimentos e anota `bl`/literais/strings de cada um; `--dis N` desmonta o wrapper.
+
+- **Capstone não resolve Thumb `ADR`**: `operands[1].imm` é o imediato cru (`0xc`), não o
+  alvo. O alvo é `align(addr+4,4) + imm`. A ferramenta usa `adr_target()`; com o valor cru
+  a tabela de casos sai vazia — foi o primeiro "0 procedures" desta sessão.
+- **`tools/dis.py --img PATH` (com espaço) era ignorado em silêncio**, porque só
+  `--img=PATH` era lido e o argumento seguinte virava endereço. Corrigido: aceita as duas
+  formas.
+- **OOM:** desmontar segmento inteiro (~18 MB) com `capstone detail=True` derrubou o
+  gateway do Hermes por OOM (5,6 GB RSS, `oom-kill`). Para censo de chamadas, decodificar
+  `BL`/`BLX` em numpy por máscara de halfword, em chunks; foi assim que se localizou a API
+  de EFS: PLT `0x17064820/28/30/40` → wrappers `0x174fb0da/e8/f8/fa`, com **6 call sites**
+  (`0x17051078…0x17051104`, o código de `/sfs`).

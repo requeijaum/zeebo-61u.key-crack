@@ -5,7 +5,7 @@ onde ela mora, e quais rotas abrem a porta de diagnóstico **sem** chave.
 
 > **Leia `STATE.md` primeiro.** Ele é autoritativo e cabe em uma página: o que está
 > provado com classe de evidência, o que é inferência, o que é relato de terceiro, o que
-> está morto. Este README descreve o repositório. `re/notes.md` (51 seções) é o registro
+> está morto. Este README descreve o repositório. `re/notes.md` (52 seções) é o registro
 > cronológico, inclusive das retratações.
 
 ## O essencial, em três linhas
@@ -40,7 +40,7 @@ zeebo-61u.key-crack/
 │   ├── edl_probe.md      sonda EDL/JTAG
 │   └── z2shell_crosscheck.md    auditoria do material importado do Z2Shell
 ├── re/
-│   ├── notes.md          registro mestre (§1–§51)
+│   ├── notes.md          registro mestre (§1–§52)
 │   ├── decomp_61u_cluster.c     cluster descompilado
 │   ├── ghidra_scripts/          scripts headless
 │   └── strings_61u_*.txt        strings filtradas
@@ -50,6 +50,7 @@ zeebo-61u.key-crack/
 │   ├── find_str_refs.py  referências a string/endereço (ADR, lit, movw/movt, PLT)
 │   ├── audit_refs.py     varredura exaustiva (fecha negativo; ~2 min por alvo)
 │   ├── dis.py            desmonta em paddr (--arm para ARM)
+│   ├── rdm_svc_map.py    dispatcher RDEVMAP da AMSS: 16 procedimentos + delegações (§52)
 │   ├── validate.py       checagem de formato (não é keygen — a trilha morreu)
 │   ├── diag_fuzz.py      quadros QCDM/DIAG (⚠ nunca rodou em console)
 │   ├── hunt_refs.py, prove_overflow.py, make_evil_sd.py, bad_sd.py
@@ -134,6 +135,10 @@ links para o seu dump).
 
 ## O que mudou de valor nos últimos dias
 
+- O serviço RDEVMAP foi localizado sem Ghidra: `prog 0x30000010`, dispatcher `0x172e2450`,
+  16 procedimentos — e ele **delega** ao callback `0x31000010` servido pelo APPS. A
+  implementação viva do rdm (`0x16e06xxx`) não chama EFS, então a persistência do mapa
+  mora no APPS (AUXSETTINGS) ou na segunda cópia do `rdevmap.c` (§52).
 - `mcp` não é pasta: é a raiz. Reconcilia o que o Pedro vê no RevSkills com o que o
   firmware lê (§50b).
 - RevSkills **não pede SPC** para ler nem gravar arquivo interno (§50a) [D] — o gate que

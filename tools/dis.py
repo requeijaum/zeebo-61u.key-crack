@@ -28,15 +28,27 @@ def foff(segs, addr):
     raise SystemExit(f"address {addr:#x} not in any LOAD segment")
 
 def main():
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    argv = sys.argv[1:]
     img = DEFAULT
-    for a in sys.argv[1:]:
+    rest = []
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "--img" and i + 1 < len(argv):
+            img = argv[i + 1]
+            i += 2
+            continue
         if a.startswith("--img="):
             img = a.split("=", 1)[1]
-    if not args:
+            i += 1
+            continue
+        if not a.startswith("--"):
+            rest.append(a)
+        i += 1
+    if not rest:
         raise SystemExit(__doc__)
-    a = int(args[0], 16)
-    n = int(args[1]) if len(args) > 1 else 32
+    a = int(rest[0], 16)
+    n = int(rest[1]) if len(rest) > 1 else 32
     thumb = "--arm" not in sys.argv
     segs = load_segments(img)
     data = open(img, "rb").read()
