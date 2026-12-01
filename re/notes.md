@@ -4421,14 +4421,19 @@ não usa página.
 +0x04 06 00 00 00     tipo 6
 +0x08 ff ff ff ff
 +0x0C <u32 tamanho>   ex.: 0xC2A, 0xE31, 0xE38, 0xE3C (cresce)
-+0x10 <u32 inode>     ex.: 0x40
++0x10 <u32 inode>     ex.: 0x40 (modem) / 0x60 (APPS) = inode da RAIZ do volume
 +0x14 <u32 flags>     ex.: 0
 +0x18 <u32 0> + 0x1C.. run de 0xFFFFFFFF
 ```
 
-Há **35** no volume do modem e **todos são do inode 0x40 (a raiz)**, com tamanho crescente
-(0xC2A → 0xE3C = 3644 B): é o journal das atualizações do diretório-raiz. No `EFS2APPS`
-são 1363 registros, com inodes de verdade (`0x2083B`, `0xA129` de tamanho).
+Há **35** no volume do modem e **todos carregam o inode da raiz** (0x40), com tamanho
+crescente (0xC2A → 0xE3C = 3644 B): é o journal das atualizações do diretório-raiz. No
+`EFS2APPS` são 1363, e **todos** carregam 0x60 — que é o inode da raiz do APPS na mesma
+árvore (`/	inode=0x60`). Ou seja: este journal registra **diretório**, não arquivo.
+
+Teste que fecha a leitura: o `tectoy.ttf` tem inode `0x180FC` (dirent em `0x134092C`), e
+**não existe** registro com esse valor — nenhum dos 1363 tem inode de arquivo. Arquivo
+grande não aparece neste journal; a lista de páginas dele mora em outro lugar.
 
 **Consequência para o `RDM_DEV_MAP`** — e é o resultado que fecha o dia:
 
