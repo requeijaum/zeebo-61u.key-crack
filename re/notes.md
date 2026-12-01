@@ -4725,6 +4725,44 @@ Isso reorganiza a hipótese de bypass em duas, e as duas são testáveis:
 
 Ambas continuam **hipótese** até alguém rodar um `.mod` no console (ou o LLE bootar).
 
+### 59c. Os três cortes: um corrigido, dois ainda abertos
+
+**(a) De onde vem o campo de atributos.** Não vem de um `ldr` do header. A chamada que
+antecede a decisão passa os parâmetros **na pilha**, e o slot que depois é testado é o
+primeiro argumento dessa chamada:
+
+```
+0x101e9648  ldr r0,[r5,#0x44]      ; contagem
+0x101e964a  mov r3, sp
+0x101e964c  stm r3!, {r0, r1, r2}  ; [sp]=cnt, [sp+4]=ctx+0xD0, [sp+8]=ctx+0xE8
+0x101e964e  adds r2, #0x14
+0x101e9652  ldr r1, [r5, #0x60]
+0x101e9654  ldr r3, [r5, #0x48]
+0x101e9656  blx 0x101dc3a4         ; -> 0x10D4E890 (verificador)
+...
+0x101e9700  ldr r0,[sp]            ; <- slot que a chamada pode escrever
+```
+
+Leitura corrigida: o padrão `0xC000`/`0xE000` é **out-param do verificador** (o tipo que o
+arquivo de assinatura declara / o resultado da verificação), não um campo qualquer lido do
+`.mod`. A hipótese "pôr os bits no header do `.mod`" **cai** — o que se controla é o
+`.sig`, ou o que o verificador reporte sobre ele.
+
+**(b) O caminho "sem `.sig`"** (`0x10D4EA1C`) chama `0x10D438A4(obj, 0x1020726, &out)` e
+pode terminar em `0x10D4EBB2` (falha). `0x1020726` **não é ponteiro de string** (não resolve
+para texto) — é um id/constante de propriedade, então essa decisão é do serviço (`CoService.c:1470`),
+não uma tabela de strings. Continua aberta.
+
+**(c) O algoritmo** em `0x10D4E890` não é hash inline: começa com dois getters por id
+(`0x10D438A4` com `0x1020717`), uma chamada de vtable `[r0+0x28]`, e inicializa um contexto
+de 0x20 bytes em `0x10BAD870` (memset 0x20 + campos). O crypto está **delegado**; dizer
+"é RSA/SHA" seria chute. Aberto.
+
+Consequência prática: a pergunta deixou de ser "o header tem um bit mágico?" e passou a ser
+"**o que o parser do `.sig` aceita declarar**". Isso é mais estreito — e, para um teste de
+bancada, mais fácil de materializar (um `.sig` mínimo com o tipo certo), mas não é resposta
+fechada.
+
 Superfícies de configuração que apareceram no caminho (todas candidatas, nenhuma testada):
 
 ```
