@@ -4233,3 +4233,24 @@ procedimentos e anota `bl`/literais/strings de cada um; `--dis N` desmonta o wra
   `BL`/`BLX` em numpy por máscara de halfword, em chunks; foi assim que se localizou a API
   de EFS: PLT `0x17064820/28/30/40` → wrappers `0x174fb0da/e8/f8/fa`, com **6 call sites**
   (`0x17051078…0x17051104`, o código de `/sfs`).
+
+## 52f. Pista nova: o DIAG no USB pode ser um item de NV, não o mapa
+
+Ainda em 52d (2º candidato), apareceram duas strings de `hsu_conf_sel_nv.c` no pool da
+AMSS (`0x175583f3` e `0x175584a8`):
+
+```
+*_nv_diag_on_legacy_port_read(): Couldn't read NV_HS_USB_DIAG_ON_LEGACY_USB_PORT from NV
+*_dev_comp_read/write(): ... NV_HS_USB_CURRENT_COMPOSITION_I ...
+```
+
+São os nomes de itens de NV que decidem **se o DIAG vai para a porta USB legada** e qual é
+a composição USB corrente. Zero referências absolutas a essas strings — mas elas estão no
+pool de strings de `hsu_conf_sel_nv.c`, e pool empacotado/indexado não se comporta como
+literal: não tratar como "morto" (regra 1).
+
+Se o Zeebo honrar `NV_HS_USB_DIAG_ON_LEGACY_USB_PORT`, existe uma rota keyless que não
+passa pelo mapa: NV vive em EFS (`/nvm/...`), e o Pedro já grava arquivo interno pela porta
+aberta. Falta o número do item (o `#define`) — a busca é no código que chama `nv_read`
+perto desse pool, ou na tabela de nomes do DIAG (`nvitems.xml` do RevSkills), que não está
+neste repositório.
