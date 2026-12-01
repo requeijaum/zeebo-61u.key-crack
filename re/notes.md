@@ -4395,3 +4395,55 @@ Plano mínimo para fechar A5b (não tentado ainda, ~1 dia):
 
 O que **não** vale repetir: procurar o conteúdo por heurística de bytes; procurar o inode
 por (0x4d, tamanho); assumir que o arquivo guarda nomes de device.
+
+## 53g. O EFS2 do modem, decodificado até onde deu — e o que isso diz do mapa
+
+Três primitivas, todas lidas do dump:
+
+**1. Registro de diretório/arquivo** (7 bytes de cabeçalho + nome + marcador):
+
+```
+<u8 reclen> <u8 tipo> <u16 x> <u16 pai> <u8 0> <nome> <'i'|'n'>
+reclen = len(nome) + 5      tipo 5 = entrada, 7 = entrada com dados
+'i' → <u32 ref>            (dirent: ref = inode)
+'n' → \xff\x01 <conteúdo>  (dados inline)
+```
+
+**2. Dados inline**: no modem, só existem para `/nvm/num/*` e `CGPS_PE` — 1395 registros,
+pais 0x48 (num) e 0x4E (CGPS_PE). Os itens aparecem como `4791n ff 01 31 31 31 31...`
+(content 8 bytes), `4259n ff 01 03 00 00 00` (4 bytes). É a prova de que arquivo pequeno
+não usa página.
+
+**3. Registro de inode (journal)**: magia **0xA7B93EA0**, tipo 6:
+
+```
++0x00 a0 3e b9 a7     magia
++0x04 06 00 00 00     tipo 6
++0x08 ff ff ff ff
++0x0C <u32 tamanho>   ex.: 0xC2A, 0xE31, 0xE38, 0xE3C (cresce)
++0x10 <u32 inode>     ex.: 0x40
++0x14 <u32 flags>     ex.: 0
++0x18 <u32 0> + 0x1C.. run de 0xFFFFFFFF
+```
+
+Há **35** no volume do modem e **todos são do inode 0x40 (a raiz)**, com tamanho crescente
+(0xC2A → 0xE3C = 3644 B): é o journal das atualizações do diretório-raiz. No `EFS2APPS`
+são 1363 registros, com inodes de verdade (`0x2083B`, `0xA129` de tamanho).
+
+**Consequência para o `RDM_DEV_MAP`** — e é o resultado que fecha o dia:
+
+- o dirent dele existe (inode 0x4D, 30 gerações);
+- **não existe registro `n`** com esse nome (dados inline);
+- **não existe registro de inode 0x4D** (35 registros, todos 0x40).
+
+Portanto o arquivo está, com toda a probabilidade, **vazio (0 byte) nesta imagem**: foi
+criado, nunca escrito. Não há conteúdo para copiar — o mapa só ganha corpo quando alguém
+escreve (menu SIO Configuration ou `rdm_assign_port` com par de chaves válido).
+
+Isso muda a leitura do A5: a rota "copiar o mapa de fábrica" não existe, porque não há
+mapa de fábrica. A pergunta certa passou a ser **"quem pode gravar 384 B na EFS do
+modem"** — e a única escrita conhecida (`+LCTUSBLOCK`, §47a) é no volume `mcp` do APPS.
+
+O que continua não resolvido: a lista de páginas de um arquivo grande (nenhum registro de
+inode com páginas apareceu neste volume; para isso o alvo é o `EFS2APPS`, onde a
+`tectoy.ttf` tem lista conhecida e serve de caso-ouro).
