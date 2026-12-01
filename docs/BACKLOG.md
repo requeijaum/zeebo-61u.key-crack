@@ -27,7 +27,7 @@ Ordem dentro de cada bloco é a de execução, não a de importância.
 | A9 | **Trigger do `check_61u_key`** — **RESOLVIDO** (§48k): é a init do cartão, `fn~0x108D25C2`. Resta saber se a init roda em inserção a quente (virou Teste 2b) | feito | check roda no caminho de cartão, não em applet |
 | A10 | **FSACL** (§48a): resolver se o blob é política parseada em runtime e se `/mcp` está fora dela | 1 dia | explica o "app com privilégio não lê" do Pedro e diz se existe caminho por aplicação |
 | A11 | **Persistência do mapa** (se A5 confirmar): formato, onde grava, se o boot relê | 2 dias | fecha §31d e pode virar a rota keyless "de configuração" |
-| A12 | **Kit de clone** documentado: eNAND→adaptador SD, volumes, `flixfile.dat`, fail-open, com o que já está provado | 1–2 dias | entrega de valor imediato à comunidade, sem depender de nada novo |
+| A12 | ~~Kit de clone~~ — **FEITO**: `docs/kit_de_clone.md`. Falta o que só a comunidade tem: diagrama de ligação do adaptador, part number e a versão de firmware exata | 1 dia | entrega imediata; lista de lacunas explícita |
 | A13 | **Corpus**: pedir os 30 pares ao Zeebo Hospital e escrever o teste de colisão de chave | contínuo | única pergunta de dados ainda aberta (lenda da chave global) |
 
 ---
