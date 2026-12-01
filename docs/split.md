@@ -5,7 +5,8 @@ resolvem outro problema e, misturadas, herdam bloqueios que não são delas — 
 `BadSDCard` (exploit de FAT/LFN) é rota de **homebrew**, não de desbloqueio, e depende do
 mesmo gate EM/DIAG que trava o resto (`re/notes.md` §45i).
 
-Os históricos já foram separados localmente, sem tocar no `main` e sem publicar nada:
+Os históricos foram separados e **publicados como branches** em 2026-11-30 (`origin/split/*`);
+ainda não existem como repositórios próprios. Sem tocar no `master`:
 
 ```bash
 git branch --list 'split/*'
@@ -17,6 +18,9 @@ Cada branch contém **apenas** a pasta correspondente, com o histórico de commi
 mexeu. Nada foi reescrito no branch atual.
 
 ## Para publicar como repositório próprio
+
+> Estado: os dois branches já estão no `origin`. Falta só criar o repositório novo e empurrar
+> o branch como `main` dele — o procedimento abaixo, verificado em 2026-11-30.
 
 Só com pedido explícito (regra do projeto: não criar/publicar repo sem ordem). O caminho
 seguro é publicar o branch como `main` de um repositório novo:
