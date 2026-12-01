@@ -4355,3 +4355,43 @@ traduz cada valor pelo nome da tabela de 24 devices.
    `0x16e07188`+ com `lsls r0,r0,#4`) tem passo de **16 bytes** × 24 slots = **0x180
    (384 B)**. Se o arquivo for essa tabela serializada, o teste 7 deve capturar ~384 B;
    capturas muito menores (24/48 B) indicam u8/u16 por serviço, sem os campos extras.
+
+## 53f. EFS2 do modem: o superbloco, e o plano do A5b
+
+Primeiros bytes da partição `EFS2` (0x1780000), em claro:
+
+```
++0x000  b6 81 01 00   u32 0x000181B6   (contagem/crc; não é tamanho: 98742 B)
++0x004  00 00 00 00
++0x008  80 00 00 00   0x80            (bloco/página?)
++0x010  01 00 00 00 01 00 00 00
++0x018  80 3d d5 12 (x2)               (carimbo de sequência?)
++0x040  ce 00 00 00                   (nº de inodes/páginas?) + run de 0xFFFFFFFF
++0x080  <segunda cópia do slot, 0xD0 no +0xC0>
+```
+
+Duas cópias espaçadas de 0x80 = A/B de superbloco. A `EFS2APPS` (0x3220000), ao contrário,
+começa com **entropia alta** — não é o mesmo layout; não assumir simetria entre os dois
+volumes. (Os dirents do APPS aparecem em claro mais adiante, o que também mostra que
+"criptografia" não é a explicação para o começo aleatório.)
+
+Estado do A5b, depois de três abordagens:
+
+1. **Busca por estrutura do mapa (384 B = 24 × 16)** em páginas de 2 KB: 908 candidatas,
+   todas páginas livres (zeros) ou cadeias 13,14,15,16,17. Não distingue.
+2. **Inode 0x4d perto de tamanho 24/384/512**, alinhado ou não: zero pares.
+3. **Records inline**: o EFS2 usa `nome + 'n' + ff 01 + conteúdo` para valores pequenos
+   (confirmado em `/nvm/num/1014`, `/1014_1`); `RDM_DEV_MAP` só tem `'i'` (dirent).
+
+Plano mínimo para fechar A5b (não tentado ainda, ~1 dia):
+
+1. Achar a **tabela de inodes**: o diretório-raiz (inode 0x40) tem dados na página 1
+   (os dirents de 0x800–0xFFF). Procurar o registro do inode 0x40 que aponta para a
+   página 1 dá a forma do inode (campos + lista de páginas).
+2. Com a forma, resolver o inode 0x4d (`RDM_DEV_MAP`) e listar as páginas do arquivo.
+3. Se a lista estiver numa geração antiga (o caso do `tectoy.ttf` no `nand.py`), reproduzir
+   o journal só para essa lista — não o sistema inteiro.
+4. Se falhar: Teste 7 com console (captura antes/depois) resolve o formato em 10 minutos.
+
+O que **não** vale repetir: procurar o conteúdo por heurística de bytes; procurar o inode
+por (0x4d, tamanho); assumir que o arquivo guarda nomes de device.
