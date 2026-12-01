@@ -4763,6 +4763,69 @@ Consequência prática: a pergunta deixou de ser "o header tem um bit mágico?" 
 bancada, mais fácil de materializar (um `.sig` mínimo com o tipo certo), mas não é resposta
 fechada.
 
+## 60. A rota `.mod` está fechada — corroborada pelo próprio Z2Shell
+
+O repositório tem uma cópia do Z2Shell (`external/upstream/Z2Shell`) com amostras reais, e
+ela fecha a pergunta que eu estava perseguindo:
+
+```
+tectoy.mod   "BREW" +0x0C = 1     tectoy.sig 2712 B ("Zeebo, Inc." em +0x20)
+payload.mod  "BREW" +0x0C = 2     (sem .sig)
+```
+
+E, no `poc/TESTE_HARDWARE.md` e no `ANALISE_Z2SHELL.md`, a rota homebrew clássica exige
+**JTAG**, com o endereço do patch por versão:
+
+```
+1.1.0: mww phys 0x10d43c0c 0xe07d2500
+1.1.1: mww phys 0x109943d4 0xe07d2500
+1.1.2: mww phys 0x10d4ea1c 0xe07d2500      <-- EXATAMENTE o endereço do §59b
+```
+
+`0xe07d2500` **não** é um `MOV r0,#0` (eu errei esse decode primeiro): gravado no endereço
+`0x10d4ea1c` ele é lido em **Thumb** como dois meios-words, `00 25` + `7d e0`:
+
+```
+0x10d4ea1c  movs r5, #0        ; status = 0  (sucesso)
+0x10d4ea1e  b    0x10d4eb1c    ; pula para o epílogo de sucesso
+```
+
+No verificador o registrador de status é o **r5** (`adds r5, r0` em toda a função), então o
+patch força "sucesso" e desvia do caminho de erro. Hoje, nesse mesmo endereço, está
+`mov r8,r8` (nop) seguido de `add r2,sp,#0x38` — o começo do ramo de erro (o que eu li no
+§59b como `0x10D4EA1C`). Depois do patch, `ANALISE_Z2SHELL.md` §197 registra: "o carregador
+aceita `.sig` qualquer".
+
+Duas conclusões, ambas verificadas de forma independente:
+
+1. **A verificação é real e é obrigatória.** Não existe caminho de `.mod` sem assinatura
+   sem um patch de código em RAM; e o patch não persiste (repete a cada boot).
+2. **A rota do EMApplet não é entrada, é saída.** Copiar `.mod` para `/mod` funciona, mas o
+   load só ocorre se a assinatura for válida — ou se alguém já tiver escrito na RAM do
+   verificador. Isso exige o que o projeto ainda não tem: uma primitiva de execução.
+
+O que sobra, e agora está nítido: **dado, não código**. O shell assinado (`tectoy.mod`) lê do
+EFS, no boot, arquivos que o EMApplet copia do SD sem checagem nenhuma — `.qxm`, `.qxm` de
+animação, `.qxt`, `.ttf`, `.bmp`, `.mif`. Um bug em qualquer um desses parsers dá execução
+**antes** de qualquer verificação de assinatura, dentro de um processo já assinado. É a
+Fase 3 do Z2Shell (`poc/qxm_exploit.qxm`) e é o que o trilho BadSDCard deste projeto já
+vinha montando por outro ângulo.
+
+Cadeia final, com o que está medido e o que falta:
+
+```
+SD /mod/274755/stage_top_model.qxm corrompido      [SD -> EFS: livre, medido §55]
+  -> EMApplet Memory Copy copia para fs:/mcp/mod   [medido §55]
+  -> boot: tectoy.mod (assinado, já carregado) parseia o .qxm  [Z2Shell Fase 3]
+  -> bug de parser => execução no APPS             [NÃO PROVADO - é o alvo]
+  -> patch 0x10d4ea1c em RAM (MOV r0,#0)           [medido, upstream]
+  -> instalar/rodar .mod próprio                   [medido, upstream]
+  -> RDEVMAP assign(0,6) => DIAG aberto            [medido, gate §56]
+```
+
+O elo que falta é **um único bug de parser**. Tudo o mais na cadeia já está demonstrado — por
+mim aqui (SD→EFS, gate, RDEVMAP) ou pelo upstream (patch e execução).
+
 Superfícies de configuração que apareceram no caminho (todas candidatas, nenhuma testada):
 
 ```

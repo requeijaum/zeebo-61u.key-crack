@@ -1,7 +1,7 @@
 # STATE — o estado atual do projeto, em uma página
 
 > Este arquivo é **autoritativo**. Se divergir de `re/notes.md`, vale este aqui e a
-> nota está errada. `re/notes.md` é o registro histórico (as seções §1–§59c, com retratações
+> nota está errada. `re/notes.md` é o registro histórico (as seções §1–§60, com retratações
 > inline); este é o retrato de hoje, 2026-12-01.
 >
 > Cada afirmação carrega o tipo de evidência:
@@ -58,6 +58,8 @@ derivada de IMEI **[I §28c; D relato de ex-desenvolvedor e de bancada]**.
 | o BREW tem pilha de assinatura de código (`CodeSigVerify.c`, `BREWSigVerify.c`, `CodeSigPolicy.c`) e descarrega o módulo em falha (`"Sig failed (%d), unloading %s"`) | [S] §58 |
 | o gerenciador de módulos tem **override por classe** com caminho derivado do class id (`fs:/~0x0103809c/`), construído em `fn~0x107a6864` | [I] §58 |
 | o tipo de assinatura que pula a verificação (`0xC000`/`0xE000` em `0x101e9700`) vem do **out-param do verificador** (o que o `.sig` declara), não de um campo lido do `.mod` | [I] §59c |
+| a verificação de assinatura do loader é **obrigatória**: o próprio Z2Shell só roda `.mod` próprio com patch JTAG em `0x10d4ea1c` (`movs r5,#0; b`) | [D] `external/upstream/Z2Shell/ANALISE_Z2SHELL.md`, §60 |
+| logo, a rota "EMApplet copia `.mod` para `/mod`" **não é entrada**, é saída: exige primitiva de execução antes | [I] §60 |
 
 ## 3. Inferido (não é fato)
 
