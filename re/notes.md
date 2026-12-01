@@ -4572,3 +4572,64 @@ se caem todos no mesmo par VA→PA.
 
 Até lá, tratar como modelo, não fato: "um bug em qualquer tarefa do APPS = APPS inteiro"
 é provável, não medido.
+
+## 58. A assinatura de código do BREW existe, e tem uma camada de policy por classe
+
+Procurando a resposta para "o loader verifica o `.mod`?", o mapa que saiu (tudo string de
+`Assertion`/log com endereço, então é estrutura [S], não instrução):
+
+| módulo | evidência | o que é |
+|---|---|---|
+| `src\CodeSigVerify.c` | `0x101e9ce4` (2874), `0x101e9d0c` (2909), `0x101f43a4` (909), `0x105ce400`–`0x105ce454` (2777–2780), `0x107b44ec` (852), `0x107b4504` (869) | verificador de assinatura de código |
+| `src\BREWSigVerify.c` | `0x103e44d0` (626), `0x1041bdf4` (795), `0x1041be0c` (812) | camada BREW sobre o verificador |
+| `src\CodeSigPolicy.c` | `0x107a7efc` (596), `0x107a7f90` (198) | **política** (quem precisa de assinatura) |
+| mensagem | `Sig failed (%d), unloading %s` `0x101e92c4` | falha **descarrega** o módulo |
+| mensagem | `Application digital signature failure.  (%d)` `0x104b873c` | texto de UI do erro |
+| mensagem | `%s has been recalled and removed from your phone.` `0x104b8769` | lista de revogação ativa |
+
+Ou seja: não é um `if` solto — é uma pilha de três módulos, com revogação ("recalled") e
+texto de erro próprio. Qualquer rota de "instalar `.mod` sem assinatura" tem que passar por
+ela.
+
+**O achado colateral, e provavelmente o mais útil**: junto dos asserts do
+`CodeSigPolicy.c` há um conjunto de caminhos e mensagens de *override* de módulo:
+
+```
+fs:/~/                                  fs:/card0/
+fs:/~0x0103809c/                        fs:/~0x0103809d/
+"error %d in IModMgr_Override for class: %d"
+"error %d in IModMgr_OverrideClass for class: %d"
+```
+
+Os dois caminhos `fs:/~0x0103809c/` e `fs:/~0x0103809d/` são **derivados do class ID**
+(0x0103809C e 0x0103809D são classes BREW do próprio sistema). Isso é o mecanismo de
+**override de classe**: o gerenciador de módulos pode carregar um módulo diferente para uma
+classe, a partir de um diretório por classe — e a policy é justamente o que decide se esse
+override precisa de assinatura.
+
+O construtor do caminho é `fn~0x107a6864`, e ele escolhe pelo argumento:
+
+```
+0x107a6f0c  cmp r7,#0x41          ; 0x41 = 'A'
+0x107a6f0e  bne 0x107a6f14
+0x107a6f10  adr r4,"fs:/~/"       ; modo 'A' -> raiz de override genérica
+...
+0x107a6f20  adr r4,"fs:/~0x0103809c/"   ; senão -> diretório por class id
+```
+
+Três consequências:
+
+1. A pergunta "assinatura é verificada em `/mod`?" agora tem endereço: é o caminho
+   `AEECShell` → `IModMgr_Override*` → `BREWSigVerify`/`CodeSigPolicy`.
+2. O override por classe é uma superfície que não estava no mapa do projeto: se a policy
+   isenta override local (é plausível: override é mecanismo de patch de fábrica), então
+   existe um jeito **legítimo** de trocar o código de uma classe do sistema — sem exploitar
+   memória.
+3. Isso também explica por que o EMApplet copia para `/mod` sem assinatura: copiar não é
+   carregar. A verificação seria no *load*, não na cópia — coerente com tudo o que já se
+   sabia, agora com os nomes dos módulos.
+
+O que **falta** para fechar (não feito nesta rodada): ler o `CodeSigPolicy` e ver quais
+condições levam a "não exigir assinatura" (listas de classe, flag de serviço digital,
+presença de arquivo de policy), e confirmar quem chama `BREWSigVerify` no load de um módulo
+de `/mod`. É a diferença entre "instalar não roda" e "instalar roda".

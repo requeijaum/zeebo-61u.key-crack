@@ -1,7 +1,7 @@
 # STATE — o estado atual do projeto, em uma página
 
 > Este arquivo é **autoritativo**. Se divergir de `re/notes.md`, vale este aqui e a
-> nota está errada. `re/notes.md` é o registro histórico (as seções §1–§57, com retratações
+> nota está errada. `re/notes.md` é o registro histórico (as seções §1–§58, com retratações
 > inline); este é o retrato de hoje, 2026-12-01.
 >
 > Cada afirmação carrega o tipo de evidência:
@@ -55,6 +55,8 @@ derivada de IMEI **[I §28c; D relato de ex-desenvolvedor e de bancada]**.
 | o `diag_tcb` é uma **tarefa REX** (asserts em `diagpkt.c`/`diagbuf.c`), e existe nos **dois** processadores; `ftm_tcb` (factory test, `ftm_task.c`) só no AMSS | [D] `tools/rex_topology.py`, §54 |
 | a cópia do `EMApplet_Memcpy` escreve em destinos **fixos** (`/mif`, `/mod`, `/lctsys`), com fonte fixa `fs:/card0/mod`; não há caminho livre | [I] `fn~0x1035ac54`, §55 |
 | a leitura das duas chaves é **size-aware** (`malloc(tamanho+1)` + `read(tamanho)`): **não há overflow** no caminho do gate | [I] `fn~0x108d06ee`, §56 |
+| o BREW tem pilha de assinatura de código (`CodeSigVerify.c`, `BREWSigVerify.c`, `CodeSigPolicy.c`) e descarrega o módulo em falha (`"Sig failed (%d), unloading %s"`) | [S] §58 |
+| o gerenciador de módulos tem **override por classe** com caminho derivado do class id (`fs:/~0x0103809c/`), construído em `fn~0x107a6864` | [I] §58 |
 
 ## 3. Inferido (não é fato)
 
