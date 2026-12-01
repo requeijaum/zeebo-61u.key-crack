@@ -4501,3 +4501,74 @@ Leituras:
    `&X_tcb`.
 4. Falso positivo tratado: alguns candidatos vêm com `kind != 0x10` (meio de estrutura);
    o tool marca e não conta como dono.
+
+## 55. S2 — o `EMApplet_Memcpy` escreve em três destinos fixos, não em caminho livre
+
+Resposta negativa, e ela fecha a esperança de "copiar a chave pela UI": o destino **não
+vem de campo**. `fn~0x1035ac54` (arquivo `..\..\apps\EMApplet\EMApplet.c`, linhas
+`0x1C05`–`0x1C12`) faz, em ordem:
+
+```
+fs:/mcp/mif   -> 1035aa40 (DeleteFullFolder)  -> log "DeleteFullFolder /mif return nErr=%d"
+fs:/mcp/mod   -> 1035aa40 (DeleteFullFolder)  -> log "DeleteFullFolder /mod return nErr=%d"
+fs:/mcp/mif   -> 1035a958 (CreateDirectory)   -> log "CreateDirectory /mif return nErr=%d"
+fs:/mcp/mod   -> 1035a958 (CreateDirectory)   -> log "CreateDirectory /mod return nErr=%d"
+fs:/mcp/lctsys/sdautocopy.log  -> 10355c12 (logger)
+fs:/card0/mod -> 1035a4fa (cópia)             -> log "CopyBrewAppletsIntoModEnand finish"
+fs:/lctsys    -> (variante de sistema)        -> log "CopyBrewSystemIntoEnand finish"
+```
+
+Ou seja: fonte fixa `fs:/card0/mod`, destino fixo `/mif`, `/mod` (e `/lctsys` para a cópia
+de sistema). As flags `[obj+0x31*32+0x18]`/`[+0x19]` são checkboxes de *quais* cópias
+rodar, não o caminho. Consequências:
+
+1. **Não existe** "Memory Copy com caminho arbitrário" → não dá para plantar `/61u.key` na
+   raiz da EFS por essa via.
+2. O que **existe** é instalação de conteúdo arbitrário do SD dentro de `/mod` (apaga a
+   pasta inteira antes), sem uma única checagem de assinatura no fluxo — confirmado de novo
+   aqui, não só no §13. Isso vale como *instalação*, e só vira execução se o loader
+   (AEE) não verificar assinatura do `.mod` — pergunta em aberto, e agora é a única.
+3. Efeito colateral perigoso: a cópia **apaga** `/mod` e `/mif` antes. Não é um teste para
+   console que se queira preservar.
+
+## 56. S1 — a leitura das duas chaves é size-aware; não há overflow no gate
+
+`fn~0x108d06ee` é o leitor que o gate chama para cada cópia:
+
+```
+sub sp,#0x50 ; memset(sp,0,0x4c)
+blx 0x10983524 (x2)                 ; obtém a fábrica de FILEMGR
+ldr r3,[r0,#8] ; blx r3             ; abre com flags 0x01001003 (mesmo literal do §13)
+ldr r3,[r1,#0xc] ; blx r3 (r2=sp)   ; GetFileSize -> tamanho em [sp+8]
+ldr r0,[sp,#8] ; adds r0,#1 ; blx 0x109832c0   ; malloc(tamanho + 1)
+memset(buf, 0, tamanho+1) ; read(handle, buf, tamanho)
+```
+
+O buffer é **alocado com o tamanho do arquivo** (mais o NUL), nunca um buffer fixo, e o
+retorno do malloc é testado. Portanto:
+
+- **não existe** overflow por `61u.key` gigante — a hipótese morre aqui, com instrução;
+- pior caso é falha de alocação (tratada) ou consumo de memória por arquivo enorme;
+- o `strcmp` seguinte (`0x109834c8`) recebe dois buffers NUL-terminados por construção
+  (memset de `size+1`), então nem string sem terminador vira leitura fora do buffer.
+
+Isso **rebaixa** a rota "bug no parser da chave": o caminho do gate é dos mais limpos do
+binário. O gate em si (`0x108d081c`) é só: Test(interno) → fail-open se não resolve →
+Test(cartão) → fechado se não resolve → lê as duas → `strcmp` → `assign(0,6)` ou `(0,0)`.
+
+## 57. S3 — espaço por segmento: modelo forte, prova ainda indireta
+
+O que está medido: a contagem de syscalls L4e por imagem mostra **todos** os dez números
+usados, em ambos os processadores (`ipc` 972/1325, `schedule` 246/27, `space_control`
+57/36, `map_control` 45/42 …). Ou seja: os dois segmentos manipulam espaços de verdade,
+não é um kernel decorativo.
+
+O que **não** está provado: que as tarefas REX de um mesmo segmento compartilham um único
+espaço. A evidência a favor é de API, não de instrução: `rex_def_task(tcb, stack, tamanho,
+pri, func, arg)` não recebe espaço, e o `rex.h` não tem noção de espaço — o isolamento
+aparece um nível acima (Iguana cria os espaços no boot, segundo o `zeebo-lle`). Fechar
+isso exige os **endereços dos TCBs** (§54, pendente) para comparar os ranges de stack e ver
+se caem todos no mesmo par VA→PA.
+
+Até lá, tratar como modelo, não fato: "um bug em qualquer tarefa do APPS = APPS inteiro"
+é provável, não medido.

@@ -64,6 +64,14 @@ CASES = [
         "§54: assert records give the module that owns each REX task",
     ),
     (
+        "data/disx-resolves-adr",
+        "internal:disx",
+        [],
+        0,
+        [],
+        "§41e: ADR/literal must resolve mechanically, not by hand",
+    ),
+    (
         "refs/check_61u_key-has-one-caller",
         "refs.py",
         [IMAGE, "0x108D081C"],
@@ -254,6 +262,28 @@ def check_rex_topology():
     return problems
 
 
+def check_disx():
+    """The annotated disassembler must resolve ADR and literal-pool loads.
+
+    §41e/§39a: hand arithmetic on Thumb ADR and on the PLT produced retractions.
+    This case pins the mechanical version: disassembling the gate must show the
+    internal-key path string and the OEMFS_Test call target.
+    """
+    problems = []
+    proc = subprocess.run(
+        [sys.executable, str(ROOT / "tools" / "disx.py"), "0x108d081c", "10"],
+        cwd=ROOT, capture_output=True, text=True,
+    )
+    out = proc.stdout + proc.stderr
+    if proc.returncode != 0:
+        problems.append("tool exit %d" % proc.returncode)
+    if "fs:/mcp/61u.key" not in out:
+        problems.append("adr not resolved to the internal key path")
+    if "0x10af1534" not in out:
+        problems.append("bl target (OEMFS_Test) missing")
+    return problems
+
+
 def run_case(case):
     name, tool, argv, want_n, want_addrs, note = case[:6]
     if tool.startswith("internal:"):
@@ -261,7 +291,8 @@ def run_case(case):
         fn = {"internal:acl_blob": check_acl_blob,
               "internal:rdm_map_probe": check_rdm_map_probe,
               "internal:rdm_svc_map": check_rdm_svc_map,
-              "internal:rex_topology": check_rex_topology}[tool]
+              "internal:rex_topology": check_rex_topology,
+              "internal:disx": check_disx}[tool]
         problems = fn()
         return name, not problems, problems, time.time() - t0, note
     cmd = [sys.executable, str(ROOT / "tools" / tool), *argv]
