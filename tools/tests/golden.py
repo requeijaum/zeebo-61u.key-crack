@@ -29,8 +29,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 IMAGE = "firmware/1.1.2_APPS.bin"
 
-# (name, tool, argv, expected_hits, expected_hit_addrs, note)
+# (name, tool, argv, expected_hits, expected_hit_addrs, note, flags...)
 CASES = [
+    (
+        "data/acl-blob-contiguous",
+        "internal:acl_blob",
+        [],
+        0,
+        [],
+        "§48a: /card0 line has no refs of its own because it ends a blob",
+    ),
     (
         "refs/check_61u_key-has-one-caller",
         "refs.py",
@@ -95,9 +103,58 @@ HITS_RE = re.compile(r"(\d+)\s+hit\(s\)")
 # Accept both -- the missing "@" was a real false FAIL on the first run.
 ADDR_RE = re.compile(r"@?0x([0-9a-fA-F]{6,8})")
 
+APPS_BASE = 0x100C4000  # foff = paddr - this (see tools/dis.py header)
+
+
+def check_acl_blob():
+    """The ACL blob is ONE contiguous object reached at its first line.
+
+    Notes §48a: the /card0 line (0x102F956D) has zero references of its own -- it is
+    the last line of a blob that starts at 0x102F9438. This pins that shape so a
+    future "zero refs, therefore unused" claim has to confront it.
+    """
+    blob_start = 0x102F9438
+    card0_line = 0x102F956D
+    want_paths = ["/", "/mif", "/mod", "/sys", "/sys/priv", "/sys/download",
+                  "/shared", "/ringers", "/address", "/card0"]
+    data = Path(ROOT / IMAGE).read_bytes()
+    off = blob_start - APPS_BASE
+    chunk = data[off:off + 0x200]
+    lines = chunk.split(b"\x00")
+    problems = []
+
+    got = []
+    for raw in lines[: len(want_paths)]:
+        text = raw.decode("latin1")
+        m = re.match(r"^0x([0-9A-F]{8}) = .*:(/\S*)$", text)
+        if not m:
+            problems.append("line %d not in ACL shape: %r" % (len(got), text))
+            break
+        got.append((m.group(2), m.group(1), text))
+    if [g[0] for g in got] != want_paths:
+        problems.append("paths %r != %r" % ([g[0] for g in got], want_paths))
+
+    if got and got[-1][0] == "/card0":
+        if got[-1][1] != "0101414E":
+            problems.append("card0 flags %s != 0101414E" % got[-1][1])
+        # contiguity: the card0 line must begin exactly where the blob says
+        card_off = off + chunk.index(b"0x0101414E")
+        if card_off + APPS_BASE != card0_line:
+            problems.append("card0 line at 0x%08X, expected 0x%08X"
+                            % (card_off + APPS_BASE, card0_line))
+    else:
+        problems.append("/card0 is not the last line of the blob")
+
+    return problems
+
 
 def run_case(case):
     name, tool, argv, want_n, want_addrs, note = case[:6]
+    if tool.startswith("internal:"):
+        t0 = time.time()
+        fn = {"internal:acl_blob": check_acl_blob}[tool]
+        problems = fn()
+        return name, not problems, problems, time.time() - t0, note
     cmd = [sys.executable, str(ROOT / "tools" / tool), *argv]
     t0 = time.time()
     proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)

@@ -47,7 +47,8 @@ derivada de IMEI **[I §28c; D relato de ex-desenvolvedor e de bancada]**.
   pode só relê-lo, em vez de habilitar.
 - **[H]** as strings de ACL em `0x102F956D` são política parseada em runtime (vs. log de
   tabela compilada); `/mcp` não aparece nelas; §48a.
-- **[H]** `0x10AF1534` é checagem de acesso do caminho (nome não resolvido) §48c.
+- **Resolvido (era [H]):** `0x10AF1534` = **`OEMFS_Test(path)`** — resolve o caminho e faz
+  nametest; retorna 0 só quando existe. É o que produz o status `0x0D` do fail-open (§48f).
 
 ## 4. Relatado por terceiros (dado de campo, não verificado por nós)
 

@@ -3828,3 +3828,73 @@ Três consequências práticas:
 Na thread do grupo, "cartão" é usado para os dois slots — quando alguém disser
 "coloquei a chave no cartão", perguntar **qual**: o de jogo (`card0`, o que o
 strcmp lê) ou o adaptador no lugar da eNAND.
+
+### 48f. `0x10AF1534` tem nome: `OEMFS_Test` — e ele fecha a semântica do `check_61u_key`
+
+O helper chamado duas vezes dentro do `check_61u_key` (uma com o caminho interno, uma com
+o do cartão) loga com o formato `"OEMFS_Test(%s)"` (`0x10AF164C`, `adr` em `0x10AF1548`).
+É a API de teste de caminho do OEMFS:
+
+```
+10AF1548  log "OEMFS_Test(%s)"
+10AF1550  bl 0x10AEF9D0          ; resolve o caminho (FS resolve RPC 0x10B96B30)
+10AF1556  se resolveu == 0 →
+10AF156A    movs r0,#0xd ; st[4] = 0x0D   ; NÃO RESOLVEU (13)
+10AF1562  senão: blx 0x10B96B98            ; fs nametest(resolvido, 1, 0, &st)
+10AF1570  lê st[4]; se != 0 → fim
+10AF1576  lê st[5]; se == 0 → fim
+10AF157C  lê [resolvido]; se == 0 → fim
+10AF1582  senão st[4] = 6                  ; existe, mas com ressalva
+```
+
+Leitura: **st[4] = status/erro, st[5] = existe**. Retorno 0 = "abriu e existe".
+
+No `check_61u_key` (`0x108D081C`), o teste é `if (OEMFS_Test(path) != 0)`. Então:
+
+- cópia interna que **não resolve** → `0x0D` → `!= 0` → o ramo que atribui **USB SER1**
+  e retorna: é o fail-open, agora com o nome da função e o código de erro que o produz.
+- cópia do cartão que não resolve → mesmo `0x0D` → ramo `NULL DEV` (fecha).
+
+Isso fecha o item A3 do backlog e remove a última peça sem nome do núcleo.
+
+### 48g. Censo de `rdm_assign_port` completo (backlog A2) — 30 sites, e um deles é UART
+
+O §48b ficou com o segundo veneer pendente (`0x11130230`, o `audit_refs` estourava o
+timeout). Rodado com folga: **5 sites**.
+
+| site | função | serviço (r0) | dispositivo (r1) |
+|---|---|---|---|
+| `0x1107529E` | `fn~0x1107527E` | `[r4+0xC]` | **1 = UART1** |
+| `0x110753E8`, `0x110753F4` | `fn~0x110753A0` | 0 / — | `[r4+0x10]` |
+| `0x11088FD4` | `fn~0x11088E44` | `[r4+0x24]` | `[sp]` |
+| `0x1126D290` | `fn~0x1126D270` | 8 | 0 |
+
+Total agora: 23 (veneer 1) + 5 (veneer 2) + 2 diretas = **30 call sites**. Fora do cluster
+`0x108D`, o mais interessante é `fn~0x1107527E`: recebe um objeto, lê `[+0x10]` (um id de
+dispositivo, `sxtb`), guarda o resultado de `0x11130228` em `[+0x19]` e chama
+`rdm_assign_port([+0xC], [+0x10])` — ou seja, **os dois campos vêm da configuração do
+objeto**, não de constantes. Prova que o mapa é configurável em runtime, mas não diz por
+quem.
+
+### 48h. Transporte do AT (backlog A8): o que foi descartado hoje
+
+Três rotas de rastreio foram fechadas, e isso é resultado:
+
+1. **A tabela AT não tem referência direta.** Nem a base (`0x113D0700`), nem a entrada
+   `+LCTUSBLOCK` (`0x113D09DC`), nem a base do segmento: **0 hits** em varredura de
+   palavra LE32, `adr`, `lit`, `movw/movt` e veneer. Ela é alcançada por ponteiros
+   *internos*: `0x105364E8 → 0x113D0A08`, `0x1053653C → 0x113D0B5C`, etc. — um array de
+   descritores dentro do módulo `dsatvoice` (strings `dsatvoice.c` em `0x10536514`), que
+   por sua vez é referenciado por tabelas de função em `0x111307xx`.
+2. **O log da própria registro é morto.** `"Registering command handlers with ATCOP: inst=%d
+   dir=%d reg_rc=%d"` (`0x1030B46C`) tem 1 referência: um ponteiro `dat` para o registro
+   em `0x102E1CB4` — e **esse registro tem 0 referências**. Mesmo padrão do §38b: não dá
+   para achar o código pelo log.
+3. **O mapa é configurável** (§48g), então "qual transporte carrega o AT" é decisão de
+   configuração em runtime, não uma constante no binário.
+
+Conclusão honesta: **o transporte não é determinável estaticamente com o que temos.**
+Os candidatos são os dispositivos da `RDM_DEV_MAP` (§48c): UART1/2/3, USB MDM, USB MMC,
+USB SER1, USB SER2, BT SPP. Isso rebaixa o item A8 de "2–4 dias de análise" para
+"**teste de bancada**" — o que, na prática, é a mesma conclusão do `STATE.md` §6, agora
+com a evidência de que a análise estática já deu o que tinha de dar nesse eixo.
