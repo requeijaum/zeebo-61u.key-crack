@@ -19,17 +19,19 @@ O teste no emulador responde a três perguntas, nesta ordem:
 
 ## Layout do arquivo (medido)
 
-O carregador lê `0x0C` bytes, confere o magic, lê mais `0x0C`, e o **blob começa em
-`0x18`** do arquivo (o resto é lido para um buffer do tamanho `size − hdr[0] − 0x0C`).
+O carregador lê `0x0C` bytes, confere o magic, lê mais `0x0C` (onde `hdr[0]` diz o tamanho do
+sub-cabeçalho), e o **blob começa em `0x0C + hdr[0]`** — no `stage_top_model.qxm` de fábrica,
+`hdr[0] = 0x6C`, então o blob começa em **`0x78`** (`size 0x2B68`, blob = 10992 B).
 
-Consequência prática: **offset no arquivo = offset no blob + 0x18**.
+Consequência prática: **offset no arquivo = offset no blob + `0x0C + hdr[0]`**.
 
-| campo | arquivo | blob | onde é usado |
-|---|---|---|---|
-| magic | `0x00` | — | `FUN_000549d4` |
-| tamanho declarado | `0x0C` (int) | — | recorte da alocação |
-| contagem de materiais | `0x1C` (ushort) | `+0x04` | laço de escrita |
-| contagem de hierarquia | `0x20` (int) | `+0x08` | `FUN_0004b750` (`count*0x9c`) |
+| campo | arquivo (fábrica) | blob | valor de fábrica | onde é usado |
+|---|---|---|---|---|
+| magic | `0x00` | — | `QX\0\0` | `FUN_000549d4` |
+| `hdr[0]` | `0x0C` (int) | — | `0x6C` | recorte da primeira alocação |
+| contagem de materiais | `0x7C` (ushort) | `+0x04` | **4** | laço de escrita |
+| contagem de hierarquia | `0x80` (int) | `+0x08` | **4** | `FUN_0004b750` (`count*0x9c`) |
+| primeiro campo | `0x78` (int) | `+0x00` | `0x1011` | versão/tipo |
 
 ## Bancada
 
@@ -74,3 +76,24 @@ Escalonar o `count` (256 → 1024 → 8192 → 0xFFFF) para separar "carrega" de
   teste decide é se o caminho de parse é atingido e se a escrita sai do blob.
 - O `count` controla o **tamanho** do estouro; os **bytes** escritos são `blob+offset`. Para
   virar execução é preciso um objeto adjacente cujo campo seja usado como ponteiro.
+
+## Resultado da primeira rodada (zeebx-headless 0.6.0, 40 s cada)
+
+| variante | alteração | frames | imagens distintas | fim |
+|---|---|---|---|---|
+| base | nenhuma | 1674 | 15 | carrossel 3D animado, "Doom RPG (patched)" |
+| pocA | `count` = 0x2000 | 2486 | 3 | tela branca estática (barra 3G + Z-Credits, sem conteúdo) |
+| pocB | `count` = 0xFFFF | 1929 | 3 | idem |
+| pocC | magic `XXXX` | 1923 | 3 | idem |
+
+Leitura honesta: **o campo é consumido** (mudar só ele muda o comportamento; a base anima e
+as três variantes param), mas **o emulador não distingue o estouro do erro limpo** — pocA,
+pocB e o controle de magic inválido terminam no mesmo quadro. O heap do HLE é grande e
+contíguo, então as escritas além do blob caem em arena livre em vez de derrubar.
+
+Consequência: "tela branca" **não** é prova do overflow (o mesmo acontece com arquivo
+inválido). Para provar a escrita fora do blob é preciso instrumentar: build próprio do zeebx
+com vigilância de escrita no heap (ou o console com o `.qxm` no lugar).
+
+Nada disso derruba a leitura estática do §61: ela diz que o limite não é checado, e isso o
+decomp mostra. O que falta é a medida de quanto isso importa no alvo real.
