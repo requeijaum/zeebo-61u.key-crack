@@ -15,7 +15,7 @@ Ordem dentro de cada bloco é a de execução, não a de importância.
 | A2 | ~~Censo do segundo veneer~~ — **FEITO** (§48g): 5 sites, total 30; um deles atribui UART1 | 30 min | mapa configurável em runtime confirmado |
 | A3 | ~~Nomear `0x10AF1534`~~ — **FEITO** (§48f): é **`OEMFS_Test`**; st[4]=status, st[5]=existe | 1 h | fail-open explicado com nome e código de erro (`0x0D`) |
 | A4 | Achar a **tabela de nomes de serviço** (`r0` = 0, 1, 4, 5) na AMSS, análoga à `RDM_DEV_MAP` | 1–2 h | interpreta os `rdm_assign_port` de `0x108D5AEE`/`0x108DA22E`; hoje só sabemos o que `6` faz |
-| A5 | **Arquivo EFS que persiste o mapa de portas** — o módulo `rdevmap.c` tem as strings `can't create efs file, %d` (`0x143bd88`) e `can't update mapping, %d` (`0x143bda2`) | 2–4 h | **alto valor**: se o mapa é um arquivo, controlá-lo dispensa a chave. Liga ao §31d, que está como hipótese |
+| A5 | **Arquivo EFS que persiste o mapa de portas** — pista confirmada (§48j): `rdevmap.c` cria/abre um arquivo EFS e atualiza o mapeamento. **Reclassificado**: os logs do bloco `0xd568E8` não são carregados, então exige sessão de Ghidra na AMSS | 2–3 dias (Ghidra) | se o mapa for um arquivo controlável, dispensa a chave; fecha §31d |
 | A6 | Mapear os **16 caminhos de `card0`** para a função que usa cada um (§47d) | 2 h | responde de vez "o que o console faz com o cartão", e o que é teste de fábrica |
 | A7 | ~~Casos-ouro novos~~ — **FEITO** (parcial): contiguidade do blob de ACL virou caso `data/acl-blob-contiguous`; falta o caso do veneer | 30 min | armadilha do blob codificada |
 
