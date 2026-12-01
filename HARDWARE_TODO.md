@@ -4,6 +4,10 @@ Everything that is **blocked on a physical console, a port, or a person**.
 Companion to `HANDOFF.md` (which holds the settled model and the *static* open
 items) and `re/notes.md` (the full RE record, §-referenced throughout).
 
+> **2026-12-01: there is no console.** Every item here is blocked at source, not
+> only at the person. The one thing a stranger can still do is the two-capture
+> request in `docs/pedido_captura_rdm_map.md`.
+
 Created 2026-09-29, right after `re/notes.md` §39 concluded the static
 `+LCTUSBLOCK` path. Sections are ordered by information-per-risk, not by
 cheapness.

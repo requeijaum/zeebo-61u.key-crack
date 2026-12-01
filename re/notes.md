@@ -4268,7 +4268,7 @@ Partição `EFS2` (0x1780000, 5376 KB — `nand.py particoes`). A árvore de dir
 com o `tools/efs2_tree.py` novo (ver 53c), mostra na raiz:
 
 ```
-/RDM_DEV_MAP        inode/ref 0x4d   type 5     14 gerações no dump
+/RDM_DEV_MAP        inode/ref 0x4d   type 5     30 dirents (30 páginas de 2 KB)
 /nvm   /apps   /export   /sfs   /SUPL   /CGPS_ME   /CGPS_PE
 /pdp_profiles   /sms   /UimReset.Txt   /pbm_phone_uid.dat   /.efs_private
 /nvm/num:  itens 2560..2648 (+ /nvm/num/946, /nvm/num/0)
@@ -4435,19 +4435,23 @@ Teste que fecha a leitura: o `tectoy.ttf` tem inode `0x180FC` (dirent em `0x1340
 **não existe** registro com esse valor — nenhum dos 1363 tem inode de arquivo. Arquivo
 grande não aparece neste journal; a lista de páginas dele mora em outro lugar.
 
-**Consequência para o `RDM_DEV_MAP`** — e é o resultado que fecha o dia:
+**Consequência para o `RDM_DEV_MAP`** — e a leitura honesta é mais estreita do que a
+primeira versão desta seção dizia:
 
-- o dirent dele existe (inode 0x4D, 30 gerações);
-- **não existe registro `n`** com esse nome (dados inline);
-- **não existe registro de inode 0x4D** (35 registros, todos 0x40).
+- o dirent dele existe: **30 dirents, em 30 páginas de 2 KB distintas**;
+- **não existe registro `n`** com esse nome → não é dado inline (e arquivo da raiz nunca
+  é: os 1395 registros inline do volume são todos de `/nvm/num` e `CGPS_PE`);
+- a ausência de "registro de inode 0x4D" **não prova nada**: este journal só registra
+  diretório — a `tectoy.ttf` (inode 0x180FC) também não tem registro nenhum, e existe.
 
-Portanto o arquivo está, com toda a probabilidade, **vazio (0 byte) nesta imagem**: foi
-criado, nunca escrito. Não há conteúdo para copiar — o mapa só ganha corpo quando alguém
-escreve (menu SIO Configuration ou `rdm_assign_port` com par de chaves válido).
+**Retratação:** a primeira versão desta seção concluiu "o arquivo está vazio". O passo
+acima invalida a conclusão: ausência de registro de inode não é ausência de conteúdo.
+O que se pode afirmar é só isto — **o conteúdo do mapa não está localizado no dump**.
+Segue em aberto se ele está vazio (criar do zero) ou se tem 384 B que não sabemos achar
+(sobrescrever); as duas hipóteses pedem a captura do Teste 7.
 
-Isso muda a leitura do A5: a rota "copiar o mapa de fábrica" não existe, porque não há
-mapa de fábrica. A pergunta certa passou a ser **"quem pode gravar 384 B na EFS do
-modem"** — e a única escrita conhecida (`+LCTUSBLOCK`, §47a) é no volume `mcp` do APPS.
+A pergunta operacional continua **"quem pode gravar na EFS do modem"** — a única escrita
+conhecida (`+LCTUSBLOCK`, §47a) é no volume `mcp` do APPS.
 
 O que continua não resolvido: a lista de páginas de um arquivo grande (nenhum registro de
 inode com páginas apareceu neste volume; para isso o alvo é o `EFS2APPS`, onde a

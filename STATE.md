@@ -1,8 +1,8 @@
 # STATE — o estado atual do projeto, em uma página
 
 > Este arquivo é **autoritativo**. Se divergir de `re/notes.md`, vale este aqui e a
-> nota está errada. `re/notes.md` é o registro histórico (52 seções, com retratações
-> inline); este é o retrato de hoje, 2026-11-30.
+> nota está errada. `re/notes.md` é o registro histórico (as seções §1–§53g, com retratações
+> inline); este é o retrato de hoje, 2026-12-01.
 >
 > Cada afirmação carrega o tipo de evidência:
 > **[I]** instrução (desmontado, endereço citado) · **[S]** string/estrutura (endereço
@@ -47,10 +47,10 @@ derivada de IMEI **[I §28c; D relato de ex-desenvolvedor e de bancada]**.
 | a checagem roda na **inicialização do cartão**, não num applet | [I] `bl` em `0x108D2694` dentro de `fn~0x108D25C2` ("Initialization CardStatus") §48k |
 | o serviço RDEVMAP da AMSS é `prog 0x30000010`, dispatcher `0x172e2450`, 16 procedimentos, e delega ao callback `0x31000010` servido pelo APPS | [I] `svc_register` em `fn~0x172e25dc`; literal no cliente do APPS `0x1036942a`; §52a/§52b |
 | a implementação viva do rdm (`0x16e073fc`/`0x16e06fb4`) **não** chama EFS | [I] censo de callees do cluster `0x16e06000–0x16e08000`, §52c |
-| o mapa persiste como arquivo **`RDM_DEV_MAP`** na raiz da EFS do modem (`EFS2` em `0x1780000`), com **14 gerações** no dump 1.1.2 | [D] dirents via `tools/efs2_tree.py`, §53a |
+| o mapa persiste como arquivo **`RDM_DEV_MAP`** na raiz da EFS do modem (`EFS2` em `0x1780000`), com **30 dirents em 30 páginas de 2 KB** no dump 1.1.2 (e 0 no `EFS2APPS`) | [D] varredura direta da partição, §53a/§53e |
 | o descritor `0x17567728` = `{char* "RDM_DEV_MAP" @+4, u16 handle, u32 fila, 0x18 slots @+0x14}` + tabela dos 24 nomes; quem o lê fala com uma **fila Rex**, não com a EFS | [I] lits em `0x16e06d54/0x16e06dd4/0x16e07188/0x16e078a4`; §53b |
 | **não existe** `61u.key` como arquivo no dump 1.1.2 (só 3 referências de string no APPS) | [D] varredura do dump, §53d |
-| `RDM_DEV_MAP` está **vazio** nesta imagem: dirent existe, mas não há registro `n` (inline) nem registro de inode `0x4D` | [D] §53g; os 35 registros de inode do volume são todos da raiz |
+| o **conteúdo** do `RDM_DEV_MAP` **não foi localizado** no dump: não é inline, e o journal do EFS2 só registra diretório (a `tectoy.ttf`, inode `0x180FC`, também não tem registro) | [I] §53g |
 | `0x10AF1534` = `OEMFS_Test(path)`; devolve status `0x0D` quando não resolve | [I] log `"OEMFS_Test(%s)"` §48f |
 
 ## 3. Inferido (não é fato)
@@ -61,8 +61,9 @@ derivada de IMEI **[I §28c; D relato de ex-desenvolvedor e de bancada]**.
   resolvida estaticamente; §39b.
 - **[H]** o mapa de portas persiste entre boots (§31d) e o hook do `+LCTUSBDISABLE`
   pode só relê-lo, em vez de habilitar. **Resolvido o "se/onde" (§53/§53g):** persiste
-  como arquivo `RDM_DEV_MAP` na raiz da EFS do modem, e na imagem 1.1.2 ele está
-  **vazio** — existe o dirent, não existe conteúdo nem registro de inode. O serviço
+  como arquivo `RDM_DEV_MAP` na raiz da EFS do modem. Na imagem 1.1.2 o dirent existe
+  (30 cópias) e o **conteúdo não foi localizado** — não é inline, e o journal do EFS2
+  registra só diretório, então não se pode dizer que ele esteja vazio. O serviço
   RDEVMAP da AMSS (`0x30000010`, dispatcher `0x172e2450`, 16 procedimentos) delega ao
   callback `0x31000010` servido pelo APPS, e o cluster rdm local lê o mapa por **fila
   Rex** — a EFS é de outro task. O problema deixou de ser "qual é o formato" e passou a

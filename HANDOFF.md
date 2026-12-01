@@ -1,11 +1,15 @@
-# Handoff snapshot — 2026-09-29
+# Handoff snapshot — atualizado 2026-12-01
 
 Living docs: `STATE.md` (autoritativo, uma página — leia primeiro),
 `README.md` (descrição do repo), `PLAN.md` (phases + verdict log),
 `ELI5.md` (plain-language walkthrough of `check_61u_key`),
 `HARDWARE_TODO.md` (catálogo do que está bloqueado) e `docs/dia_do_console.md`
-(roteiro executável de bancada). `re/notes.md` (§1–§48) é o registro histórico.
+(roteiro executável de bancada). `re/notes.md` (§1–§53g) é o registro histórico.
 This file is a pointer, not a copy.
+
+**Sem console físico desde 2026-12-01.** Os testes de bancada estão bloqueados na
+origem; o único pedido vivo para terceiros é `docs/pedido_captura_rdm_map.md`
+(duas capturas do `RDM_DEV_MAP`, 10 min, reversível).
 External material imported from Z2Shell: `external/z2shell/` (origem, hashes e
 licença em `PROVENANCE.md`); auditoria em `docs/z2shell_crosscheck.md`.
 

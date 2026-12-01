@@ -6,7 +6,8 @@
 >
 > Status em `STATE.md` §2/§3 e `re/notes.md` §53. Contexto em três linhas: o mapa de
 > portas (quem vai para qual saída: `Diag → USB SER1`, `Diag → UART1`…) persiste num
-> arquivo chamado `RDM_DEV_MAP`, na raiz da EFS do modem; na imagem 1.1.2 ele está vazio;
+> arquivo chamado `RDM_DEV_MAP`, na raiz da EFS do modem; na imagem 1.1.2 o dirent existe
+> (30 cópias) mas o conteúdo **não foi localizado** no dump — não se sabe se está vazio;
 > o formato do conteúdo é a última peça que falta para saber se dá para escrevê-lo.
 
 ---

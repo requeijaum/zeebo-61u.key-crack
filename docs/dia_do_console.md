@@ -132,8 +132,9 @@ Este é o teste que fecha o §30e em bancada e o que a comunidade fez por hardwa
 
 ## Teste 7 — capturar o `RDM_DEV_MAP` (só com DIAG já aberto; não destrutivo)
 
-§53 fechou onde o mapa persiste: arquivo `RDM_DEV_MAP` na raiz da EFS do modem, com 14
-gerações no dump 1.1.2. Falta o **formato**. Este teste tira o formato com duas capturas.
+§53 fechou onde o mapa persiste: arquivo `RDM_DEV_MAP` na raiz da EFS do modem, com 30
+dirents em 30 páginas de 2 KB no dump 1.1.2. Falta o **formato**. Este teste tira o formato
+com duas capturas.
 
 **Antes:** DIAG aberto, RevSkills conectado, e o console estável (Teste 1 concluído).
 
@@ -144,6 +145,8 @@ gerações no dump 1.1.2. Falta o **formato**. Este teste tira o formato com dua
    (ou outro), confirme a mensagem "Port Map Changed, Please Reset the Phone" e reinicie.
 3. Salve de novo como `dumps/rdm_dev_map_b.bin`.
 4. Rode: `python3 tools/rdm_map_probe.py dumps/rdm_dev_map_a.bin dumps/rdm_dev_map_b.bin`
+   Ele imprime os dois layouts **e o `DIFF`** (byte a byte, com o nome do device em cada
+   valor); a linha `DIFF @0x...` é o resultado que interessa.
 
 **Predição [I §53]:** um único byte (ou um slot u16/u32) muda entre as capturas e o valor
 novo é o id do device escolhido — `6` para USB SER1, `1` para UART1 (tabela `RDM_DEV_MAP`,

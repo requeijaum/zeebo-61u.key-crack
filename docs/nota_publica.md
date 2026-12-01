@@ -62,12 +62,17 @@ E o atalho que ninguém precisa de chave para usar: **com a porta já aberta, ap
 `61u.key` da raiz e reiniciar sem cartão** deixa a porta aberta para sempre (item 4). Quem
 tem console destravado pode confirmar isso em dois minutos.
 
-**Dois pedidos que ajudam de verdade:**
+**Três pedidos que ajudam de verdade:**
 
-1. **Pares de chave.** Se você tem um Zeebo Hospital com console passando, mande
+1. **Duas capturas de arquivo (10 minutos, risco zero).** Se o seu console tem a porta
+   aberta (RevSkills), salve o `RDM_DEV_MAP` da raiz da EFS do modem, mude o Port Map
+   (Diag: `USB SER1` → `UART1`), reinicie e salve de novo. Passo a passo em
+   `docs/pedido_captura_rdm_map.md`. É o que falta para saber se o mapa pode ser escrito
+   sem chave.
+2. **Pares de chave.** Se você tem um Zeebo Hospital com console passando, mande
    IMEI + chave. Com 30 pares dá para testar a lenda da chave global e ver se há colisões.
    (Não é para gerar chave — é para saber se existem chaves repetidas.)
-2. **Um console descartável para bancada**, com a eNAND original, para rodar os testes do
+3. **Um console descartável para bancada**, com a eNAND original, para rodar os testes do
    roteiro. Os primeiros são sem risco; os últimos podem deixar o console
    permanentemente aberto (que num console de estudo é exatamente o objetivo).
 

@@ -15,8 +15,8 @@ Ordem dentro de cada bloco é a de execução, não a de importância.
 | A2 | ~~Censo do segundo veneer~~ — **FEITO** (§48g): 5 sites, total 30; um deles atribui UART1 | 30 min | mapa configurável em runtime confirmado |
 | A3 | ~~Nomear `0x10AF1534`~~ — **FEITO** (§48f): é **`OEMFS_Test`**; st[4]=status, st[5]=existe | 1 h | fail-open explicado com nome e código de erro (`0x0D`) |
 | A4 | ~~Tabela de nomes de serviço~~ — **NÃO EXISTE**: só os dispositivos têm tabela (`RDM_DEV_MAP`); os serviços aparecem apenas como `%d` em assertion. Nomeá-los exigiria o header da Qualcomm | 1 h (gasto) | resta inferir pelo contexto do chamador |
-| A5 | **Arquivo que persiste o mapa** — **fechado §53/§53g**: `RDM_DEV_MAP`, raiz da EFS do modem, **vazio** na imagem 1.1.2 (sem registro `n` nem inode 0x4D). Não há "mapa de fábrica" a copiar; a pergunta virou **quem pode gravar ~384 B na EFS do modem** | 1 dia (captura no console onde o Port Map já foi mexido) | se o formato for simples, escrever o mapa direto dispensa a chave |
-| A5b | **EFS2: montar payload de arquivo grande a partir do dump** — continua bloqueado (o registro de inode com lista de páginas não aparece neste volume; caso-ouro é a `tectoy.ttf` no `EFS2APPS`, cuja lista é conhecida). Deixou de ser caminho para o mapa (que está vazio), mas serve a qualquer artefato de EFS | 3–5 dias | lê arquivos de EFS do dump sem console |
+| A5 | **Arquivo que persiste o mapa** — **fechado §53/§53g**: `RDM_DEV_MAP`, raiz da EFS do modem. O conteúdo **não foi localizado** no dump (não é inline; o journal do EFS2 só registra diretório), então não se sabe se está vazio. A pergunta virou **quem pode gravar ~384 B na EFS do modem** | 1 dia (captura no console onde o Port Map já foi mexido) | se o formato for simples, escrever o mapa direto dispensa a chave |
+| A5b | **EFS2: montar payload de arquivo grande a partir do dump** — continua bloqueado (o registro de inode com lista de páginas não aparece neste volume; caso-ouro é a `tectoy.ttf` no `EFS2APPS`, cuja lista é conhecida). Serve a qualquer artefato de EFS | 3–5 dias | lê arquivos de EFS do dump sem console |
 | A6 | Mapear os **16 caminhos de `card0`** para a função que usa cada um (§47d) | 2 h | responde de vez "o que o console faz com o cartão", e o que é teste de fábrica |
 | A7 | ~~Casos-ouro novos~~ — **FEITO** (parcial): contiguidade do blob de ACL virou caso `data/acl-blob-contiguous`; falta o caso do veneer | 30 min | armadilha do blob codificada |
 
@@ -36,9 +36,9 @@ Ordem dentro de cada bloco é a de execução, não a de importância.
 # B. COM hardware real — **BLOQUEADO: o projeto não tem console** (2026-12-01)
 
 Nada nesta seção pode ser executado por quem mantém o repositório. Duas saídas:
-(a) alguém da comunidade roda `docs/valor_ausente.md`… não: roda `docs/pedido_captura_rdm_map.md`
-(2 capturas, reversível) e devolve os arquivos; (b) um console doado/emprestado.
-Até lá, o trabalho anda por análise estática (ver seção A) e emulação.
+(a) alguém da comunidade roda o pedido de `docs/pedido_captura_rdm_map.md` (2 capturas,
+reversível) e devolve os arquivos; (b) um console doado/emprestado.
+Até lá, o trabalho anda por análise estática (seção A) e emulação.
 
 Pré-requisito: `docs/dia_do_console.md` preenchido, com o campo "é descartável?" respondido.
 

@@ -5,8 +5,12 @@ onde ela mora, e quais rotas abrem a porta de diagnóstico **sem** chave.
 
 > **Leia `STATE.md` primeiro.** Ele é autoritativo e cabe em uma página: o que está
 > provado com classe de evidência, o que é inferência, o que é relato de terceiro, o que
-> está morto. Este README descreve o repositório. `re/notes.md` (53 seções) é o registro
+> está morto. Este README descreve o repositório. `re/notes.md` (§1–§53g) é o registro
 > cronológico, inclusive das retratações.
+>
+> **Sem console físico (desde 01/12/2026).** Todo teste de bancada está bloqueado; o único
+> pedido em aberto é `docs/pedido_captura_rdm_map.md` (duas capturas, 10 minutos, para
+> quem tiver a porta DIAG aberta).
 
 ## O essencial, em três linhas
 
@@ -30,10 +34,11 @@ zeebo-61u.key-crack/
 ├── HANDOFF.md            ponteiro de sessão (o que ler, em que ordem)
 ├── attic/                trilhas encerradas: keygen/stats/bruteforce + o porquê
 ├── docs/
-│   ├── nota_publica.md   ★ texto pronto para o grupo (provado vs lenda + 2 pedidos)
+│   ├── nota_publica.md   ★ texto pronto para o grupo (provado vs lenda + 3 pedidos)
+│   ├── pedido_captura_rdm_map.md ★ pedido de bancada (2 capturas) para quem tem DIAG aberto
 │   ├── kit_de_clone.md   ★ eNAND → adaptador SD: o que se sabe e o que falta
 │   ├── dia_do_console.md roteiro de bancada, com predição pré-registrada por teste
-│   ├── BACKLOG.md        o que fazer, com e sem hardware
+│   ├── BACKLOG.md        o que fazer; a seção "com hardware" está bloqueada (sem console)
 │   ├── split.md          branches split/* e como virar repositório próprio
 │   ├── tripleoxygen_wiki_*.md   espelhos do wiki (fonte de campo)
 │   ├── ex_dev_emails_*.md, moon_gbatemp_summary_*.md, testes_hardware.md
@@ -45,7 +50,7 @@ zeebo-61u.key-crack/
 │   ├── ghidra_scripts/          scripts headless
 │   └── strings_61u_*.txt        strings filtradas
 ├── tools/
-│   ├── tests/golden.py   ★ suíte de regressão (7 casos rápidos + 1 lento)
+│   ├── tests/golden.py   ★ suíte de regressão (8 casos rápidos + 1 lento)
 │   ├── refs.py           chamadores de uma função (prova alcançabilidade)
 │   ├── find_str_refs.py  referências a string/endereço (ADR, lit, movw/movt, PLT)
 │   ├── audit_refs.py     varredura exaustiva (fecha negativo; ~2 min por alvo)
@@ -71,7 +76,7 @@ zeebo-61u.key-crack/
 
 ```bash
 # ★ a suíte é o que impede um negativo falso de virar conclusão
-python3 tools/tests/golden.py            # 7 casos rápidos, ~5 min
+python3 tools/tests/golden.py            # 8 casos rápidos, ~5 min
 python3 tools/tests/golden.py --slow     # + censo do fs_remove, ~7 min
 
 # quem chama uma função? (0 hits = inalcançável, ex.: o usb.key de 1.1.2)

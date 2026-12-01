@@ -40,6 +40,14 @@ CASES = [
         "§48a: /card0 line has no refs of its own because it ends a blob",
     ),
     (
+        "data/rdm-map-probe-diff",
+        "internal:rdm_map_probe",
+        [],
+        0,
+        [],
+        "Teste 7: the probe must diff two captures and name the changed device (§53)",
+    ),
+    (
         "refs/check_61u_key-has-one-caller",
         "refs.py",
         [IMAGE, "0x108D081C"],
@@ -148,11 +156,48 @@ def check_acl_blob():
     return problems
 
 
+def check_rdm_map_probe():
+    """The capture probe must decode AND diff two captures.
+
+    Teste 7 (docs/pedido_captura_rdm_map.md) is useless if the probe only prints
+    layouts: the whole finding is "which byte changed". This case builds the two
+    captures in a temp dir (all zeros vs byte 0 = 6 = USB SER1), runs the tool the
+    way the doc says, and requires the diff line that names both devices.
+    """
+    import tempfile
+
+    problems = []
+    with tempfile.TemporaryDirectory() as tmp:
+        a = Path(tmp) / "a.bin"
+        b = Path(tmp) / "b.bin"
+        a.write_bytes(bytes(384))
+        buf = bytearray(384)
+        buf[0] = 6
+        b.write_bytes(bytes(buf))
+        proc = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "rdm_map_probe.py"), str(a), str(b)],
+            cwd=ROOT, capture_output=True, text=True,
+        )
+        out = proc.stdout + proc.stderr
+        if proc.returncode != 0:
+            problems.append("probe exit %d" % proc.returncode)
+        if "DIFF" not in out:
+            problems.append("no DIFF section for two files")
+        if "@0x000" not in out or "00 -> 06" not in out:
+            problems.append("diff did not report offset 0x000 as 00 -> 06")
+        if "NULL DEV -> USB SER1" not in out:
+            problems.append("diff did not translate values to device names")
+        if "zerado" not in out:
+            problems.append("all-zero capture not reported as zeros (still claims ok)")
+    return problems
+
+
 def run_case(case):
     name, tool, argv, want_n, want_addrs, note = case[:6]
     if tool.startswith("internal:"):
         t0 = time.time()
-        fn = {"internal:acl_blob": check_acl_blob}[tool]
+        fn = {"internal:acl_blob": check_acl_blob,
+              "internal:rdm_map_probe": check_rdm_map_probe}[tool]
         problems = fn()
         return name, not problems, problems, time.time() - t0, note
     cmd = [sys.executable, str(ROOT / "tools" / tool), *argv]
