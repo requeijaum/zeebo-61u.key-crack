@@ -14,7 +14,7 @@ Ordem dentro de cada bloco é a de execução, não a de importância.
 | A1 | ~~Commitar o working tree~~ — **FEITO** em 3 commits (`beaabcf`, `0374794`, `e73b75a`) | 10 min | histórico limpo |
 | A2 | ~~Censo do segundo veneer~~ — **FEITO** (§48g): 5 sites, total 30; um deles atribui UART1 | 30 min | mapa configurável em runtime confirmado |
 | A3 | ~~Nomear `0x10AF1534`~~ — **FEITO** (§48f): é **`OEMFS_Test`**; st[4]=status, st[5]=existe | 1 h | fail-open explicado com nome e código de erro (`0x0D`) |
-| A4 | Achar a **tabela de nomes de serviço** (`r0` = 0, 1, 4, 5) na AMSS, análoga à `RDM_DEV_MAP` | 1–2 h | interpreta os `rdm_assign_port` de `0x108D5AEE`/`0x108DA22E`; hoje só sabemos o que `6` faz |
+| A4 | ~~Tabela de nomes de serviço~~ — **NÃO EXISTE**: só os dispositivos têm tabela (`RDM_DEV_MAP`); os serviços aparecem apenas como `%d` em assertion. Nomeá-los exigiria o header da Qualcomm | 1 h (gasto) | resta inferir pelo contexto do chamador |
 | A5 | **Arquivo EFS que persiste o mapa de portas** — pista confirmada (§48j): `rdevmap.c` cria/abre um arquivo EFS e atualiza o mapeamento. **Reclassificado**: os logs do bloco `0xd568E8` não são carregados, então exige sessão de Ghidra na AMSS | 2–3 dias (Ghidra) | se o mapa for um arquivo controlável, dispensa a chave; fecha §31d |
 | A6 | Mapear os **16 caminhos de `card0`** para a função que usa cada um (§47d) | 2 h | responde de vez "o que o console faz com o cartão", e o que é teste de fábrica |
 | A7 | ~~Casos-ouro novos~~ — **FEITO** (parcial): contiguidade do blob de ACL virou caso `data/acl-blob-contiguous`; falta o caso do veneer | 30 min | armadilha do blob codificada |
@@ -24,7 +24,7 @@ Ordem dentro de cada bloco é a de execução, não a de importância.
 | item | esforço | destrava |
 |---|---|---|
 | A8 | **Transporte do ATCOP** — **NÃO É ESTÁTICO** (§48h): tabela sem referência direta, log de registro morto, mapa configurável em runtime. Reclassificado como teste de bancada (B3) | — | deixou de ser item de análise |
-| A9 | **Trigger do `check_61u_key`** (§37a): quem carrega a base da região `0x108D4E00` e a indexa | 1–2 dias | diz se o check roda no boot por vtable ou se é código pendurado |
+| A9 | **Trigger do `check_61u_key`** — **RESOLVIDO** (§48k): é a init do cartão, `fn~0x108D25C2`. Resta saber se a init roda em inserção a quente (virou Teste 2b) | feito | check roda no caminho de cartão, não em applet |
 | A10 | **FSACL** (§48a): resolver se o blob é política parseada em runtime e se `/mcp` está fora dela | 1 dia | explica o "app com privilégio não lê" do Pedro e diz se existe caminho por aplicação |
 | A11 | **Persistência do mapa** (se A5 confirmar): formato, onde grava, se o boot relê | 2 dias | fecha §31d e pode virar a rota keyless "de configuração" |
 | A12 | **Kit de clone** documentado: eNAND→adaptador SD, volumes, `flixfile.dat`, fail-open, com o que já está provado | 1–2 dias | entrega de valor imediato à comunidade, sem depender de nada novo |

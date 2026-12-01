@@ -36,6 +36,8 @@ derivada de IMEI **[I §28c; D relato de ex-desenvolvedor e de bancada]**.
 | qualquer valor de chave é aceito; o par é o que importa | [D] Pedro (RevSkills, 2026-11-30) + [I] ausência de validação §28c |
 | o `usb.key` de 1.1.1 está morto em 1.1.2 (zero chamadores) | [I] `0x107639DA`, §36g |
 | o console lê 16 caminhos de `card0`, não 3 | [S] §47d |
+| a checagem roda na **inicialização do cartão**, não num applet | [I] `bl` em `0x108D2694` dentro de `fn~0x108D25C2` ("Initialization CardStatus") §48k |
+| `0x10AF1534` = `OEMFS_Test(path)`; devolve status `0x0D` quando não resolve | [I] log `"OEMFS_Test(%s)"` §48f |
 
 ## 3. Inferido (não é fato)
 

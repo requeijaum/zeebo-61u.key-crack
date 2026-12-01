@@ -3941,3 +3941,28 @@ Consequência: o A5 deixa de ser quick win. Para seguir é preciso sessão de de
 sobre a região do `rdevmap` na AMSS (Ghidra), procurando chamadas de `fs_open`/`fs_write`
 e a constante de caminho — 2–3 dias, e não há garantia de que o caminho seja uma string
 estática.
+
+### 48k. Quem chama `check_61u_key`: a **inicialização do cartão SD** (backlog A9, parcial)
+
+O único chamador (`bl 0x108D081C` em `0x108D2694`) está dentro de `fn~0x108D25C2`, uma
+máquina de estados que loga:
+
+```
+0x108D25CC  adr r0 → "Initialization"
+0x108D261A  adr r0 → "Initialization CardStatus = %d"
+0x108D25FC  adr r0 → "Initialization pin_status = %d"
+0x108D2690  blx 0x1098353C        ; operação de cartão
+0x108D2694  bl  0x108D081C        ; <<< check_61u_key
+```
+
+Leitura: a checagem da chave **roda na sequência de init do cartão**, não num applet
+separado. Consequências:
+
+1. A hipótese do §45i (a cópia disparada por EM/DIAG) **não vale para a checagem** — ela
+   está no caminho de cartão. Pode continuar valendo para a cópia.
+2. O check tende a rodar também em **inserção a quente** do cartão, não só no boot, porque
+   é o handler de init que a detecta. Isso é predição nova e testável em bancada:
+   **inserir o cartão com a chave certa num console já ligado pode abrir a porta sem
+   reboot.**
+3. O ramo de erro do `OEMFS_Test` (§48f) é o que roda quando não há cartão: o console
+   ainda passa pela init, testa `fs:/card0/61u.key`, não resolve, e fecha a porta.

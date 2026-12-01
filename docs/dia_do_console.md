@@ -49,6 +49,22 @@ estava aberto). Registre isso; não conte como prova nem como contraprova.
 
 ---
 
+## Teste 2b — inserção a quente do cartão (§48k)
+
+**Por que:** o `check_61u_key` é chamado de dentro da inicialização do cartão
+(`fn~0x108D25C2`, que loga `"Initialization CardStatus = %d"`), não de um applet. Se a
+init roda também em inserção, a porta pode abrir **sem reboot**.
+
+**Como:** console ligado e estável (Teste 1 concluído) → insira o cartão do Teste 2 →
+observe `lsusb` por 30 s, sem desligar.
+
+**Predição [I §48k]:** nada. Se algo aparecer, aparece entre 1 e 5 s da inserção, junto
+com a init do cartão.
+
+**Custo de errar:** nenhum. Se nada acontecer, o Teste 2 com reboot continua valendo.
+
+---
+
 ## Teste 3 — achar o canal AT (decisivo, não destrutivo)
 
 O projeto inteiro depende disto (`STATE.md` §6). Com DIAG **fechado**, procure qualquer
