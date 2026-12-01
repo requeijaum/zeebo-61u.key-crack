@@ -4895,6 +4895,53 @@ assinatura, de DIAG, nem de JTAG.
 Ferramenta: `tools/disx.py` agora aceita imagem crua (sem ELF) — sem isso, `tectoy.mod` não
 tinha como ser lido por ele (offset = endereço).
 
+## 62. Bancada zeebx 0.6.0: o campo é consumido, o estouro não é observável
+
+Primeira rodada real, `zeebx-headless 0.6.0` (o `zeebx` do `~/.local/bin` é 0.3.3, não
+serve), pacote Z-Wheel Brazil, vídeo `none`, dump PNG, 40 s por variante. Passos em
+`docs/qxm_poc.md`.
+
+| variante | alteração | frames | imagens distintas | fim |
+|---|---|---|---|---|
+| base | — | 1674 | 15 | carrossel 3D animado ("Doom RPG (patched)") |
+| pocA | `count` (arq. `0x7C`) = 0x2000 | 2486 | 3 | tela branca estática |
+| pocB | `count` = 0xFFFF | 1929 | 3 | tela branca estática |
+| pocC | magic `XXXX` | 1923 | 3 | tela branca estática |
+
+Correção de layout, medida: o blob **não** começa em `0x18`; começa em `0x0C + hdr[0]`
+(`hdr[0] = 0x6C` no arquivo de fábrica) = **`0x78`**. Contagem de materiais em `0x7C`,
+hierarquia em `0x80`, ambas `4` de fábrica.
+
+Leitura honesta: o campo é consumido (mudar só ele muda o comportamento), mas o emulador
+**não distingue** estouro de erro limpo — pocA, pocB e o controle de magic inválido terminam
+no mesmo quadro, sem crash (o heap do HLE é grande e contíguo). Portanto "tela branca" não é
+prova do overflow, e não serve como corroboração do `TESTE_HARDWARE.md` do Z2Shell.
+
+### Por que isso é o "King Kong" do Zeebo
+
+A analogia é exata no que importa: o alvo não é a chave nem o gate — é **parser de mídia
+dentro de um binário já assinado e já rodando**. Nada de assinatura, DIAG ou JTAG para
+entrar; o dado entra por SD e o shell o consome no boot. É a mesma classe do save do King
+Kong no 360: o exploit mora no *conteúdo*, não no código.
+
+A diferença que decide o próximo passo: lá o ataque era ao parser de save; aqui o alvo é a
+**cadeia de asset 3D** (modelo/hierarquia/material), que o renderer consome depois de
+parseada — e as estruturas parseadas vivem **dentro do blob do atacante**. Isso é o ponto
+"GPU/3D" da analogia: o renderer despacha por ponteiros de objeto (`IModel`, `ITransform`,
+`IMEffect` — vtables em `FUN_00050954`, 25 chamadas indiretas), e as estruturas de material
+(0x44 B, no blob) carregam campos que o caminho de render lê. Se algum desses campos for
+usado como ponteiro de objeto, o atacante aponta para dentro do próprio arquivo — objeto
+falso, vtable falsa, alvo de chamada escolhido.
+
+Ordem de trabalhos que isso impõe:
+
+1. **provar a escrita fora do blob** (o que o emulador não mostrou): build próprio do zeebx
+   com vigilância de store no heap além do fim da alocação;
+2. **ver o que fica adjacente** ao blob no alvo e no emulador (a diferença de heap é justamente
+   o que o HLE esconde);
+3. **achar no renderer um campo de material usado como ponteiro/vtable** — é o que transforma
+   "escrita de tamanho controlado" em "objeto falso chamado".
+
 Superfícies de configuração que apareceram no caminho (todas candidatas, nenhuma testada):
 
 ```

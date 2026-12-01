@@ -1,7 +1,7 @@
 # STATE — o estado atual do projeto, em uma página
 
 > Este arquivo é **autoritativo**. Se divergir de `re/notes.md`, vale este aqui e a
-> nota está errada. `re/notes.md` é o registro histórico (as seções §1–§61, com retratações
+> nota está errada. `re/notes.md` é o registro histórico (as seções §1–§62, com retratações
 > inline); este é o retrato de hoje, 2026-12-01.
 >
 > Cada afirmação carrega o tipo de evidência:
