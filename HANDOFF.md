@@ -4,7 +4,7 @@ Living docs: `STATE.md` (autoritativo, uma página — leia primeiro),
 `README.md` (descrição do repo), `PLAN.md` (phases + verdict log),
 `ELI5.md` (plain-language walkthrough of `check_61u_key`),
 `HARDWARE_TODO.md` (catálogo do que está bloqueado) e `docs/dia_do_console.md`
-(roteiro executável de bancada). `re/notes.md` (§1–§53g) é o registro histórico.
+(roteiro executável de bancada). `re/notes.md` (§1–§54) é o registro histórico.
 This file is a pointer, not a copy.
 
 **Sem console físico desde 2026-12-01.** Os testes de bancada estão bloqueados na

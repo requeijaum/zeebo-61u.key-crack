@@ -56,6 +56,14 @@ CASES = [
         "§52: RDEVMAP dispatcher keeps 16 procedures and default 0x172e2500",
     ),
     (
+        "data/rex-topology-owners",
+        "internal:rex_topology",
+        [],
+        0,
+        [],
+        "§54: assert records give the module that owns each REX task",
+    ),
+    (
         "refs/check_61u_key-has-one-caller",
         "refs.py",
         [IMAGE, "0x108D081C"],
@@ -225,13 +233,35 @@ def check_rdm_svc_map():
     return problems
 
 
+def check_rex_topology():
+    """The REX task ownership decode must keep diag/ftm and their modules.
+
+    notes §54: asserts are 20-byte records carrying token/file/string, so the
+    source module that owns each `*_tcb` is recoverable without symbols. If this
+    case fails, the record layout or the regex drifted.
+    """
+    problems = []
+    proc = subprocess.run(
+        [sys.executable, str(ROOT / "tools" / "rex_topology.py"), "firmware/1.1.2_AMSS.bin"],
+        cwd=ROOT, capture_output=True, text=True,
+    )
+    out = proc.stdout + proc.stderr
+    if proc.returncode != 0:
+        problems.append("tool exit %d" % proc.returncode)
+    for want in ("diag_tcb", "ftm_tcb", "diagpkt.c", "diagbuf.c", "ftm_task.c"):
+        if want not in out:
+            problems.append("missing %s" % want)
+    return problems
+
+
 def run_case(case):
     name, tool, argv, want_n, want_addrs, note = case[:6]
     if tool.startswith("internal:"):
         t0 = time.time()
         fn = {"internal:acl_blob": check_acl_blob,
               "internal:rdm_map_probe": check_rdm_map_probe,
-              "internal:rdm_svc_map": check_rdm_svc_map}[tool]
+              "internal:rdm_svc_map": check_rdm_svc_map,
+              "internal:rex_topology": check_rex_topology}[tool]
         problems = fn()
         return name, not problems, problems, time.time() - t0, note
     cmd = [sys.executable, str(ROOT / "tools" / tool), *argv]

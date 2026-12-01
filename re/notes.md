@@ -4456,3 +4456,48 @@ conhecida (`+LCTUSBLOCK`, §47a) é no volume `mcp` do APPS.
 O que continua não resolvido: a lista de páginas de um arquivo grande (nenhum registro de
 inode com páginas apareceu neste volume; para isso o alvo é o `EFS2APPS`, onde a
 `tectoy.ttf` tem lista conhecida e serve de caso-ouro).
+
+## 54. Tarefas REX: quem é dono de cada TCB (topologia por módulo)
+
+O binário não tem símbolos, mas os asserts dão a primeira aresta real da topologia:
+todo `ASSERT(rex_self() == &X_tcb)` vira um **registro de 20 bytes** que carrega também o
+**arquivo-fonte** que o disparou. Formato medido (APPS e AMSS):
+
+```
++0x00 u32 token = file_id << 16 | linha      (ex.: 0x1388065B -> linha 1627)
++0x04 u32 0x10                                (tipo: registro de assert)
++0x08 u32 string "Assertion rex_self() == &ds_tcb failed"
++0x0C u32 file   "dstask.c"
++0x10 u32 1
+passo 0x14
+```
+
+Achado por `tools/rex_topology.py`: localiza a string, acha o ponteiro LE32 para ela, e o
+registro começa 8 bytes antes. Resultado (ambos os processadores):
+
+| TCB | módulo que o afirma (APPS) | módulo (AMSS) |
+|---|---|---|
+| `diag_tcb` | `diagbuf.c`, `diagpkt.c` | `diagbuf.c`, `diagpkt.c` |
+| `ds_tcb` | `dstask.c`, `ds_qmi_svc.c` | — |
+| `ps_tcb` | `ps_utils.c`, `ps_arp.c`, `ps_ip6_sm.c`, `ps_lan_llci.c`, `lan_llc_1x.c` | `ps_utils.c`, `ps_arp.c`, `ps_lan_llci.c` |
+| `ftm_tcb` | — | `ftm_task.c` (linha 449) |
+| `qvp_app_tcb` | `qvpapp_task.cpp` | — |
+| `wlan_cp_tcb` | `wlan_cp_task.c` | — |
+| `wlan_trp_tcb` | `wlan_trp.c` | — |
+| `wlan_sec_tcb` | `lan_llc_1x.c` | — |
+
+Leituras:
+
+1. **`diag_tcb` é a tarefa do DIAG em si** — `diagpkt.c` (pacote/frame QCDM) e `diagbuf.c`
+   (buffer de saída). Ela existe nos **dois** processadores, com o mesmo dono. Ou seja: o
+   "DIAG" que a chave abre não é um serviço do APPS chamando o modem — são duas tarefas,
+   uma por processador, e a chave decide o mapeamento de porta da que está no APPS (§48).
+2. `ftm_tcb` só no AMSS, dono `ftm_task.c` = **Factory Test Mode** como tarefa própria do
+   modem. É o par natural do EMApplet do lado APPS (§13).
+3. O que ainda **não** saiu: o **endereço do objeto TCB**. O assert é encadeado por uma
+   tabela de índices (`0x1035fd30` no APPS aponta para os registros), então o literal do
+   TCB não fica ao lado da string. Caminho para fechar: achar o site de chamada do assert
+   (referência ao registro via tabela) e ler o `cmp r0, rX` que o antecede — é lá que está
+   `&X_tcb`.
+4. Falso positivo tratado: alguns candidatos vêm com `kind != 0x10` (meio de estrutura);
+   o tool marca e não conta como dono.

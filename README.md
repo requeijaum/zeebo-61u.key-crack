@@ -5,7 +5,7 @@ onde ela mora, e quais rotas abrem a porta de diagnóstico **sem** chave.
 
 > **Leia `STATE.md` primeiro.** Ele é autoritativo e cabe em uma página: o que está
 > provado com classe de evidência, o que é inferência, o que é relato de terceiro, o que
-> está morto. Este README descreve o repositório. `re/notes.md` (§1–§53g) é o registro
+> está morto. Este README descreve o repositório. `re/notes.md` (§1–§54) é o registro
 > cronológico, inclusive das retratações.
 >
 > **Sem console físico (desde 01/12/2026).** Todo teste de bancada está bloqueado; o único
@@ -50,7 +50,7 @@ zeebo-61u.key-crack/
 │   ├── ghidra_scripts/          scripts headless
 │   └── strings_61u_*.txt        strings filtradas
 ├── tools/
-│   ├── tests/golden.py   ★ suíte de regressão (9 casos rápidos + 1 lento)
+│   ├── tests/golden.py   ★ suíte de regressão (10 casos rápidos + 1 lento)
 │   ├── refs.py           chamadores de uma função (prova alcançabilidade)
 │   ├── find_str_refs.py  referências a string/endereço (ADR, lit, movw/movt, PLT)
 │   ├── audit_refs.py     varredura exaustiva (fecha negativo; ~2 min por alvo)
@@ -58,6 +58,7 @@ zeebo-61u.key-crack/
 │   ├── rdm_svc_map.py    dispatcher RDEVMAP da AMSS: 16 procedimentos + delegações (§52)
 │   ├── efs2_tree.py      árvore de diretórios de uma partição EFS2 do dump (§53)
 │   ├── rdm_map_probe.py  decodifica a captura do arquivo RDM_DEV_MAP (Teste 7)
+│   ├── rex_topology.py   tarefas REX: dono (arquivo-fonte) de cada TCB (§54)
 │   ├── validate.py       checagem de formato (não é keygen — a trilha morreu)
 │   ├── diag_fuzz.py      quadros QCDM/DIAG (⚠ nunca rodou em console)
 │   ├── hunt_refs.py, prove_overflow.py, make_evil_sd.py, bad_sd.py
@@ -76,7 +77,7 @@ zeebo-61u.key-crack/
 
 ```bash
 # ★ a suíte é o que impede um negativo falso de virar conclusão
-python3 tools/tests/golden.py            # 9 casos rápidos, ~5 min
+python3 tools/tests/golden.py            # 10 casos rápidos, ~5 min
 python3 tools/tests/golden.py --slow     # + censo do fs_remove, ~7 min
 
 # quem chama uma função? (0 hits = inalcançável, ex.: o usb.key de 1.1.2)

@@ -1,7 +1,7 @@
 # STATE — o estado atual do projeto, em uma página
 
 > Este arquivo é **autoritativo**. Se divergir de `re/notes.md`, vale este aqui e a
-> nota está errada. `re/notes.md` é o registro histórico (as seções §1–§53g, com retratações
+> nota está errada. `re/notes.md` é o registro histórico (as seções §1–§54, com retratações
 > inline); este é o retrato de hoje, 2026-12-01.
 >
 > Cada afirmação carrega o tipo de evidência:
@@ -52,6 +52,7 @@ derivada de IMEI **[I §28c; D relato de ex-desenvolvedor e de bancada]**.
 | **não existe** `61u.key` como arquivo no dump 1.1.2 (só 3 referências de string no APPS) | [D] varredura do dump, §53d |
 | o **conteúdo** do `RDM_DEV_MAP` **não foi localizado** no dump: não é inline, e o journal do EFS2 só registra diretório (a `tectoy.ttf`, inode `0x180FC`, também não tem registro) | [I] §53g |
 | `0x10AF1534` = `OEMFS_Test(path)`; devolve status `0x0D` quando não resolve | [I] log `"OEMFS_Test(%s)"` §48f |
+| o `diag_tcb` é uma **tarefa REX** (asserts em `diagpkt.c`/`diagbuf.c`), e existe nos **dois** processadores; `ftm_tcb` (factory test, `ftm_task.c`) só no AMSS | [D] `tools/rex_topology.py`, §54 |
 
 ## 3. Inferido (não é fato)
 
