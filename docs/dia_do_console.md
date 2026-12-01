@@ -1,4 +1,4 @@
-# Dia do console — roteiro de bancada (6 testes, em ordem)
+# Dia do console — roteiro de bancada (7 testes, em ordem)
 
 > Substitui o `HARDWARE_TODO.md` como ferramenta de campo. O `HARDWARE_TODO` continua
 > valendo como catálogo; **este** é o roteiro para executar com o console na mão.
@@ -126,6 +126,37 @@ e reinicie **sem** cartão. `fs:/mcp/` é só o nome BREW da raiz — o arquivo 
 **Predição [I §30e]:** a porta continua aberta, agora permanentemente e sem cartão.
 Este é o teste que fecha o §30e em bancada e o que a comunidade fez por hardware.
 
+## Teste 7 — capturar o `RDM_DEV_MAP` (só com DIAG já aberto; não destrutivo)
+
+§53 fechou onde o mapa persiste: arquivo `RDM_DEV_MAP` na raiz da EFS do modem, com 14
+gerações no dump 1.1.2. Falta o **formato**. Este teste tira o formato com duas capturas.
+
+**Antes:** DIAG aberto, RevSkills conectado, e o console estável (Teste 1 concluído).
+
+1. No RevSkills, procure o arquivo `RDM_DEV_MAP` na árvore de EFS e salve-o como
+   `dumps/rdm_dev_map_a.bin`. **Anote o volume/partição em que ele aparece** — essa
+   informação não temos de lugar nenhum.
+2. Em Ajustes > SIO Configuration > Port Map, troque o **Diag** de `USB SER1` para `UART1`
+   (ou outro), confirme a mensagem "Port Map Changed, Please Reset the Phone" e reinicie.
+3. Salve de novo como `dumps/rdm_dev_map_b.bin`.
+4. Rode: `python3 tools/rdm_map_probe.py dumps/rdm_dev_map_a.bin dumps/rdm_dev_map_b.bin`
+
+**Predição [I §53]:** um único byte (ou um slot u16/u32) muda entre as capturas e o valor
+novo é o id do device escolhido — `6` para USB SER1, `1` para UART1 (tabela `RDM_DEV_MAP`,
+24 nomes, §48c). O índice do slot é o número do serviço.
+
+**O que cada desfecho decide:**
+
+- **Um slot mudou, valor = id do device** → formato identificado. Escrever o arquivo
+  passa a ser a rota "de configuração"; e o Teste 5 mostra o único canal de escrita que
+  conhecemos (que é no volume `mcp`, não no modem — §39b).
+- **Nada mudou no arquivo** → o mapa do boot não vem daí (ou há cache em NV): reabrir §53.
+- **Arquivo ilegível/ausente no RevSkills** → o volume do modem não está exposto à
+  ferramenta; aí o A5b (journal do EFS2, sem console) passa a ser o único caminho.
+
+**Custo de errar:** nenhum — ler arquivo e trocar um ajuste de porta é reversível com o
+mesmo menu.
+
 ---
 
 ## Ordem obrigatória e o que cada teste decide
@@ -138,6 +169,7 @@ Este é o teste que fecha o §30e em bancada e o que a comunidade fez por hardwa
 | 4 | `+LCTUSBDISABLE` | baixo | unlock sem chave, sem tocar no arquivo |
 | 5 | `+LCTUSBLOCK` | alto (apaga chave) | unlock por escrita + volume alvo |
 | 6 | apagar chave com DIAG | alto (irreversível) | fail-open permanente |
+| 7 | capturar `RDM_DEV_MAP` antes/depois | nenhum | formato do mapa persistido (§53) |
 
 Se o teste 3 falhar, os testes 4–6 não existem: o projeto entrega por hardware
 (kit de clone: imagem de eNAND + adaptador SD + procedimento) e diz isso publicamente.

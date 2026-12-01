@@ -4327,3 +4327,23 @@ páginas continua não resolvido (journal do EFS2), e é o que falta para ler o
    interno não resolve e o **fail-open do §2 é o que roda** — é exatamente o Teste 6.
 3. `NV_HS_USB_DIAG_ON_LEGACY_USB_PORT` não está no `nvitems.xml` do RevSkills 2.04; é
    string de log do `hsu_conf_sel_nv.c` e não dá para citá-la como item sem o header.
+
+## 53e. Tentativas de tirar o payload do dump — e por que falharam
+
+Antes de mandar isso para a bancada, três tentativas de ler o conteúdo do `RDM_DEV_MAP`
+direto do dump, todas negativas (registro para não repetir):
+
+1. **Registros de dados inline.** O EFS2 guarda item pequeno no próprio registro:
+   `nome + 'n' + ff 01 + conteúdo` — é assim que `/nvm/num/1014`, `/1014_1` etc. aparecem
+   no dump. O `RDM_DEV_MAP` só tem registros `nome + 'i'` (30 ocorrências, todas dirent);
+   **nenhum** registro `n`. Logo, o conteúdo dele não é inline: é grande demais e usa
+   cadeia de páginas.
+2. **Blocos de 512 B que pareçam mapa** (cabeça com valores < 24, cauda zerada): dois
+   candidatos isolados, nenhum repetido nas gerações — não é o mapa.
+3. **Inode 0x4d a 512 B de alinhamento**: zero blocos. O `ref` do dirent é número de
+   inode, não página — confirmado pelo fato de ser sempre 0x4d nas 30 gerações.
+
+O que falta é o journal do EFS2 (A5b) ou a captura com a porta aberta (Teste 7 do
+`docs/dia_do_console.md`). Para o Teste 7 já existe `tools/rdm_map_probe.py`, que lê a
+captura, tenta os layouts plausíveis (u8/u16/u32 por serviço, pares service→device) e
+traduz cada valor pelo nome da tabela de 24 devices.

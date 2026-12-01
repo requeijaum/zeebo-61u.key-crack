@@ -52,6 +52,7 @@ zeebo-61u.key-crack/
 │   ├── dis.py            desmonta em paddr (--arm para ARM)
 │   ├── rdm_svc_map.py    dispatcher RDEVMAP da AMSS: 16 procedimentos + delegações (§52)
 │   ├── efs2_tree.py      árvore de diretórios de uma partição EFS2 do dump (§53)
+│   ├── rdm_map_probe.py  decodifica a captura do arquivo RDM_DEV_MAP (Teste 7)
 │   ├── validate.py       checagem de formato (não é keygen — a trilha morreu)
 │   ├── diag_fuzz.py      quadros QCDM/DIAG (⚠ nunca rodou em console)
 │   ├── hunt_refs.py, prove_overflow.py, make_evil_sd.py, bad_sd.py
