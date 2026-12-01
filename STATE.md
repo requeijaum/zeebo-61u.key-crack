@@ -41,6 +41,9 @@ derivada de IMEI **[I §28c; D relato de ex-desenvolvedor e de bancada]**.
 | a checagem roda na **inicialização do cartão**, não num applet | [I] `bl` em `0x108D2694` dentro de `fn~0x108D25C2` ("Initialization CardStatus") §48k |
 | o serviço RDEVMAP da AMSS é `prog 0x30000010`, dispatcher `0x172e2450`, 16 procedimentos, e delega ao callback `0x31000010` servido pelo APPS | [I] `svc_register` em `fn~0x172e25dc`; literal no cliente do APPS `0x1036942a`; §52a/§52b |
 | a implementação viva do rdm (`0x16e073fc`/`0x16e06fb4`) **não** chama EFS | [I] censo de callees do cluster `0x16e06000–0x16e08000`, §52c |
+| o mapa persiste como arquivo **`RDM_DEV_MAP`** na raiz da EFS do modem (`EFS2` em `0x1780000`), com **14 gerações** no dump 1.1.2 | [D] dirents via `tools/efs2_tree.py`, §53a |
+| o descritor `0x17567728` = `{char* "RDM_DEV_MAP" @+4, u16 handle, u32 fila, 0x18 slots @+0x14}` + tabela dos 24 nomes; quem o lê fala com uma **fila Rex**, não com a EFS | [I] lits em `0x16e06d54/0x16e06dd4/0x16e07188/0x16e078a4`; §53b |
+| **não existe** `61u.key` como arquivo no dump 1.1.2 (só 3 referências de string no APPS) | [D] varredura do dump, §53d |
 | `0x10AF1534` = `OEMFS_Test(path)`; devolve status `0x0D` quando não resolve | [I] log `"OEMFS_Test(%s)"` §48f |
 
 ## 3. Inferido (não é fato)
@@ -50,12 +53,12 @@ derivada de IMEI **[I §28c; D relato de ex-desenvolvedor e de bancada]**.
 - **[H]** `+LCTUSBLOCK` grava no volume interno (`fs:/mcp`). A partição alvo não foi
   resolvida estaticamente; §39b.
 - **[H]** o mapa de portas persiste entre boots (§31d) e o hook do `+LCTUSBDISABLE`
-  pode só relê-lo, em vez de habilitar. Depois do §52: o serviço RDEVMAP da AMSS
-  (`0x30000010`, dispatcher `0x172e2450`, 16 procedimentos) é um **proxy** para o
-  programa de callback `0x31000010`, servido pelo APPS; a implementação viva do rdm
-  (`0x16e06xxx`) **não chama EFS**. A persistência, se existe, está no lado APPS
-  (AUXSETTINGS SIO Configuration) ou na segunda cópia do `rdevmap.c` (`0x143b…`, logs
-  compilados fora).
+  pode só relê-lo, em vez de habilitar. **Resolvido o "se/onde" (§53):** persiste como
+  arquivo `RDM_DEV_MAP` na raiz da EFS do modem, reescrito 14 vezes no dump; o serviço
+  RDEVMAP da AMSS (`0x30000010`, dispatcher `0x172e2450`, 16 procedimentos) delega ao
+  callback `0x31000010` servido pelo APPS, e o cluster rdm local lê o mapa por **fila
+  Rex** — a EFS é de outro task. Falta o **formato** do arquivo (o journal do EFS2
+  impede montar o payload do dump).
 - **Resolvido:** o blob de ACL de 10 linhas está completo; `mcp` é o `/` (§50b).
 - **[H]** as strings de ACL em `0x102F956D` são política parseada em runtime (vs. log de
   tabela compilada); `/mcp` não aparece nelas; §48a.
