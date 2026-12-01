@@ -42,6 +42,11 @@ class Img:
             if m:
                 off, paddr, filesz = int(m.group(1), 16), int(m.group(3), 16), int(m.group(4), 16)
                 self.segs.append((paddr, paddr + filesz, off))
+        if not self.segs:
+            # Not an ELF: BREW .mod and raw firmware partitions are flat images,
+            # so file offset == address. Without this an assert-free module (no
+            # LOAD segments) could not be read at all.
+            self.segs.append((0, len(self.data), 0))
 
     def foff(self, a):
         for s, e, o in self.segs:

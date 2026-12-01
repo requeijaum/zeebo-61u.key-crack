@@ -5,7 +5,7 @@ onde ela mora, e quais rotas abrem a porta de diagnóstico **sem** chave.
 
 > **Leia `STATE.md` primeiro.** Ele é autoritativo e cabe em uma página: o que está
 > provado com classe de evidência, o que é inferência, o que é relato de terceiro, o que
-> está morto. Este README descreve o repositório. `re/notes.md` (§1–§60) é o registro
+> está morto. Este README descreve o repositório. `re/notes.md` (§1–§61) é o registro
 > cronológico, inclusive das retratações.
 >
 > **Sem console físico (desde 01/12/2026).** Todo teste de bancada está bloqueado; o único

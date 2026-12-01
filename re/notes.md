@@ -4826,6 +4826,75 @@ SD /mod/274755/stage_top_model.qxm corrompido      [SD -> EFS: livre, medido §5
 O elo que falta é **um único bug de parser**. Tudo o mais na cadeia já está demonstrado — por
 mim aqui (SD→EFS, gate, RDEVMAP) ou pelo upstream (patch e execução).
 
+## 61. O bug de parser: contagem do `.qxm` sem limite → overflow de heap
+
+Fonte: decompilação do `tectoy.mod` em `~/projects/zeebo-betterzwheel/out/tectoy_decomp.c`
+(Ghidra, base 0x10000; **vaddr − 0x10000 = offset no arquivo**). Funções confirmadas pela
+`docs/function-map.md`.
+
+Cadeia de chamada do carregador de modelo (tipo 1 = `.qxm`):
+
+```
+FUN_0005b824  (dispatcher: 1 = modelo, 2 = animação, 0 = "já em memória")
+  -> FUN_0005bef4   (QXResourceMgr.c, "load model")
+     -> FUN_0005c1ec  lê o arquivo: abre, size >= 0xc, lê 0xc, confere magic
+                      (FUN_000549d4), aloca e lê o resto  -> blob
+     -> FUN_0005b248  objeto de modelo (0x2c B), guarda blob
+     -> FUN_00058658  parse do blob (QXModelSerialize.c)
+```
+
+O parse é **in-place**: o próprio blob é a estrutura, e o parser troca "offsets" por
+ponteiros andando um cursor (`FUN_0004b45c`, `FUN_0004b750`, `FUN_0004ba68`). O trecho
+decisivo, em `FUN_00058658`:
+
+```c
+uVar1 = *(ushort *)(iStack_28 + 4);        /* COUNT vem do arquivo (blob+4)  */
+if (uVar1 != 0) {
+  ...
+  *(uint *)(iStack_28 + 0xc) = uStack_24;  /* array de ponteiros = cursor    */
+  uStack_24 = (uint)uVar1 * 4 + uStack_24; /* avança count*4                 */
+}
+...
+do {
+  ...
+  *(uint *)(*(int *)(iVar4 + 0xc) + uVar6 * 4) = uVar5;   /* ESCRITA        */
+  uVar6 = uVar6 + 1;
+  uVar5 = uVar5 + 0x44;
+} while (uVar6 < *(ushort *)(iVar4 + 4));                  /* count do arquivo */
+```
+
+Três fatos medidos no decomp:
+
+1. **O buffer é alocado com o tamanho declarado do arquivo** (`FUN_0005c1ec`:
+   `iVar6 = size - *(int*)hdr - 0xc`, `alloc(iVar6)`, `read(iVar6)`).
+2. **O parser nunca recebe o fim do buffer.** `FUN_00058658` só leva `&cursor` — não há
+   comparação entre o cursor e o limite da alocação em ponto nenhum da cadeia.
+3. **A contagem que controla a escrita é `ushort` lida do próprio arquivo** (`blob+4`), e o
+   laço escreve `count` ponteiros de 4 bytes a partir de `blob+0xc` → `blob+0x34`.
+
+Logo, um `.qxm` curto com `count` grande faz o laço escrever **além do fim do heap**: são
+`count * 4` bytes de ponteiros `blob+offset` (valores crescentes, alinhados a 4) a partir de
+`blob+0x34`. O tamanho do excesso é escolhido pelo `count` do arquivo — de bytes até dezenas
+de KB.
+
+Analogamente, `FUN_0004b750` multiplica contagens (`hierarchy count * 0x9c`,
+`meta count * 0x10`) para avançar o cursor, com inteiro de 32 bits e sem teto — o mesmo
+defeito de classe, e um `count` grande basta para tirar o cursor do buffer.
+
+O que isso **não** prova, e é o próximo passo: qual porção do heap fica adjacente (o alvo do
+overflow) e se o padrão "ponteiros crescentes" pode virar algo melhor que um crash — num
+paradigma in-place, o adversário que controla `count` controla o *tamanho* do estouro, não
+os bytes. Se o heap tiver um objeto cujo primeiro campo seja usado como ponteiro chamado,
+`blob+off` já é um valor válido e leva a fluxo de execução dentro do blob — **é aí que a
+hipótese precisa ser testada**.
+
+Superfície de exploração, sem console: o arquivo entra por SD, o EMApplet copia para
+`fs:/mcp/mod/274755/` (§55), e o shell **assinado** o parseia no boot. Não depende de
+assinatura, de DIAG, nem de JTAG.
+
+Ferramenta: `tools/disx.py` agora aceita imagem crua (sem ELF) — sem isso, `tectoy.mod` não
+tinha como ser lido por ele (offset = endereço).
+
 Superfícies de configuração que apareceram no caminho (todas candidatas, nenhuma testada):
 
 ```
