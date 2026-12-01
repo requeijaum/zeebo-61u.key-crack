@@ -1,236 +1,165 @@
-# Zeebo 61u.key Crack
+# Zeebo 61u.key — engenharia reversa do desbloqueio
 
-Reverse-engineering the Zeebo console's diagnostic unlock key (61u.key): how it is
-validated, where it is stored, and which write/delete routes can open the DIAG port.
+Engenharia reversa da chave de desbloqueio do Zeebo (`61u.key`): como o console valida,
+onde ela mora, e quais rotas abrem a porta de diagnóstico **sem** chave.
 
-> **Estado atual: leia `STATE.md` primeiro.** Ele é autoritativo e cabe em uma página
-> (o que está provado, com que evidência, o que é lenda, o que está morto). Este README
-> descreve o repositório; `re/notes.md` é o registro histórico.
+> **Leia `STATE.md` primeiro.** Ele é autoritativo e cabe em uma página: o que está
+> provado com classe de evidência, o que é inferência, o que é relato de terceiro, o que
+> está morto. Este README descreve o repositório. `re/notes.md` (51 seções) é o registro
+> cronológico, inclusive das retratações.
 
-## Background
+## O essencial, em três linhas
 
-The Zeebo (MSM7201A-based console) enables its USB DIAG port when `fs:/card0/61u.key`
-(the game SD card) and `fs:/mcp/61u.key` (the internal EFS copy, on the eNAND) exist and
-are **byte-identical**. The key:
+1. O console **não gera** chave. Faz `strcmp` entre `/61u.key` (raiz do EFS interno) e
+   `/card0/61u.key` (cartão): iguais → mapeia DIAG em USB SER1; diferentes → fecha a porta.
+2. Se a cópia **interna não existe**, a porta abre do mesmo jeito (**fail-open**), o que
+   valida a lenda do "desbloqueio apagando o arquivo".
+3. Qualquer valor serve como chave — não há validação de formato, de IMEI nem de
+   comprimento. Não existe keygen, e a trilha de gerar chave está encerrada.
 
-- is 14 alphanumeric characters (A-Za-z0-9), case-sensitive — a factory convention, not
-  a validated format;
-- is **not derived** from the IMEI: validation is a plain `strcmp` with no keygen in the
-  image, and an arbitrary value is accepted (see `STATE.md` §1–§4);
-- lives in Longcheer OEM code (`OEM_LCTSystemCtl.c` family), `check_61u_key` at
-  `0x108D081C`.
-
-## Project Structure
+## Estrutura
 
 ```
 zeebo-61u.key-crack/
-├── PLAN.md                 # Project plan (phases + verdict log)
-├── STATE.md                # ★ estado atual, uma página, autoritativo
-├── README.md               # This file
-├── ELI5.md                 # check_61u_key explained simply (+ NAND/RAM map)
-├── HARDWARE_TODO.md        # Everything blocked on a console/port/person
-├── attic/                  # trilhas encerradas (keygen/stats/bruteforce) + por quê
-├── HANDOFF.md              # Session handoff snapshot
-├── BadZeeSIMCard/          # Systems-engineering design for the card-side route
-│                           #   (Pi Pico USIM emulator -> GSTK -> RDevMap); English
-│   ├── README.md           #   ConOps, context, constraints, document map
-│   ├── REQUIREMENTS.md     #   IDs + verification method + acceptance
-│   ├── ARCHITECTURE.md     #   decomposition, run sequence, design decisions
-│   ├── INTERFACES.md       #   electrical, timing, APDU/STK, host channel
-│   ├── HAZARDS.md          #   allowlist/interlocks (no transmission, ever)
-│   ├── VV-PLAN.md          #   gates G0-G4 and the observation problem
-│   ├── PROCEDURE.md        #   bench procedure (pre-flight/run/session end)
-│   ├── TECHNOLOGY.md       #   platform/stack/BOM choices + versions
-│   ├── IMPLEMENTATION.md   #   modules, contracts, build/test, honest gaps
-│   ├── firmware/           #   core/ portable C (tested) + pico/ glue
-│   ├── host/               #   bzsim python package + pytest
-│   ├── spec/               #   constant sources (TS 31.111, ISO 7816-3)
-│   ├── tools/              #   test.sh, build_firmware.sh
-│   ├── RISK.md / ROADMAP.md
-│   ├── annex/EVIDENCE.md   #   the GSTK + RDevMap firmware evidence
-│   └── stimuli/            #   stimulus schema + menu-basic.json (G1)
-├── 61u.key.bad             # 14xA negative control for hardware test
-├── data/
-│   ├── spreadsheet.csv     # 10 IMEI→Key pairs (gitignored, from Google Sheet)
-│   ├── unpaired_keys.txt   # 3 keys, IMEI unknown (Telegram)
-│   └── unpaired_imeis.txt  # 2 IMEIs, key unknown (Telegram)
+├── STATE.md              ★ estado atual, uma página, autoritativo (comece aqui)
+├── README.md             este arquivo
+├── PLAN.md               fases + log de veredictos (fase de criptoanálise: encerrada)
+├── HARDWARE_TODO.md      catálogo do que está bloqueado em console/porta/pessoa
+├── ELI5.md               check_61u_key explicado sem jargão (+ mapa NAND/RAM)
+├── HANDOFF.md            ponteiro de sessão (o que ler, em que ordem)
+├── attic/                trilhas encerradas: keygen/stats/bruteforce + o porquê
+├── docs/
+│   ├── nota_publica.md   ★ texto pronto para o grupo (provado vs lenda + 2 pedidos)
+│   ├── kit_de_clone.md   ★ eNAND → adaptador SD: o que se sabe e o que falta
+│   ├── dia_do_console.md roteiro de bancada, com predição pré-registrada por teste
+│   ├── BACKLOG.md        o que fazer, com e sem hardware
+│   ├── split.md          branches split/* e como virar repositório próprio
+│   ├── tripleoxygen_wiki_*.md   espelhos do wiki (fonte de campo)
+│   ├── ex_dev_emails_*.md, moon_gbatemp_summary_*.md, testes_hardware.md
+│   ├── edl_probe.md      sonda EDL/JTAG
+│   └── z2shell_crosscheck.md    auditoria do material importado do Z2Shell
 ├── re/
-│   ├── notes.md            # RE findings (§1–§48, full record; STATE.md is authoritative)
-│   ├── decomp_61u_cluster.c# Decompiled validation cluster (7 functions)
-│   ├── ghidra_scripts/     # Headless Ghidra scripts (Find61u/Hunt61u/WinHunt/Decompile*/Callers/RefsTo/...)
-│   ├── thumb_61u_func1.asm # Old slice (other version; structural ref only)
-│   └── strings_61u_*.txt   # Filtered strings from firmware
+│   ├── notes.md          registro mestre (§1–§51)
+│   ├── decomp_61u_cluster.c     cluster descompilado
+│   ├── ghidra_scripts/          scripts headless
+│   └── strings_61u_*.txt        strings filtradas
 ├── tools/
-│   ├── tests/golden.py     # ★ regression suite: 6 golden cases (run before trusting a zero)
-│   ├── validate.py         # Format check + legacy hypothesis tests
-│   ├── hunt_refs.py        # movw/movt encoding scan (see caveats in docstring)
-│   ├── diag_fuzz.py        # QCDM/DIAG fuzzer (UNTESTED live)
-│   ├── find_str_refs.py    # String/function reference finder (§30a)
-│   │                        #   --str / --addr / --callers; ADR, LDR-literal,
-│   │                        #   movw+movt, PLT. Use paddr (Qualcomm base).
-│   ├── refs.py             # Caller finder (§36g): proves a function is
-│   │                        #   reachable or not. Thumb BL/BLX + ARM PLT
-│   │                        #   `ldr pc,[pc,#-4]`. Validated against
-│   │                        #   check_61u_key's one real caller.
-│   ├── audit_refs.py       # Exhaustive scan (§40c): LE32 pointer words in
-│   │                        #   every LOAD segment + Thumb b/b.w/bl/blx +
-│   │                        #   ARM b/bl/blx, N targets per pass. Slow
-│   │                        #   (~2 min) but this is what closes a negative.
-│   ├── dis.py               # Disassemble at paddr; --arm for ARM mode
-│   ├── prove_overflow.py   # Unicorn proof: strcpy/strcat smash (needs unicorn)
-│   └── make_evil_sd.py     # Malicious FAT32 SD image generator (--verify)
-│                            #   (stats.py / bruteforce.py / gen_61u.py -> attic/, keygen is dead)
-├── firmware/               # Symlinks to NAND images (+ extracted strings)
-├── external/z2shell/       # Material importado do Z2Shell (origem, hashes e
-│                            #   licença em PROVENANCE.md; auditoria em
-│                            #   docs/z2shell_crosscheck.md)
-├── external/upstream/       # Submódulo: SterTheStar/Z2Shell @ fa210ba (main)
-└── docs/                   # TripleOxygen wiki mirrors + z2shell_crosscheck.md
+│   ├── tests/golden.py   ★ suíte de regressão (7 casos rápidos + 1 lento)
+│   ├── refs.py           chamadores de uma função (prova alcançabilidade)
+│   ├── find_str_refs.py  referências a string/endereço (ADR, lit, movw/movt, PLT)
+│   ├── audit_refs.py     varredura exaustiva (fecha negativo; ~2 min por alvo)
+│   ├── dis.py            desmonta em paddr (--arm para ARM)
+│   ├── validate.py       checagem de formato (não é keygen — a trilha morreu)
+│   ├── hunt_refs.py, diag_fuzz.py, prove_overflow.py, make_evil_sd.py, bad_sd.py
+├── firmware/             symlinks para as imagens 1.1.2 (APPS + AMSS) e strings
+├── data/                 10 pares IMEI↔chave + chaves/IMEIs soltos
+├── 61u.key.bad           controle negativo (14×A) para bancada
+├── BadZeeSIMCard/        projeto irmão: design de sistema (USIM emulado) — EN
+├── external/z2shell/     material importado (licença em PROVENANCE.md)
+└── external/upstream/    submódulo SterTheStar/Z2Shell
 ```
 
-## Quick Start
+## Começar
 
 ```bash
-# ★ validate the tools before trusting any negative result
-python3 tools/tests/golden.py           # 6 golden cases, ~5 min (scans 21 MB each)
-python3 tools/tests/golden.py --slow    # + audit_refs census case, ~7 min
+# ★ a suíte é o que impede um negativo falso de virar conclusão
+python3 tools/tests/golden.py            # 7 casos rápidos, ~5 min
+python3 tools/tests/golden.py --slow     # + censo do fs_remove, ~7 min
 
-# Validate a key format
-python tools/validate.py check "A1b2C3d4E5f6G7"
+# quem chama uma função? (0 hits = inalcançável, ex.: o usb.key de 1.1.2)
+python3 tools/refs.py firmware/1.1.2_APPS.bin 0x108d081c
 
-# DIAG fuzz frames without hardware
-python tools/diag_fuzz.py --dry-run
+# onde uma string é usada? (é o que acha os literais da chave)
+python3 tools/find_str_refs.py firmware/1.1.2_APPS.bin --str "fs:/card0/61u.key"
 
-# Is a function reachable? (0 hits = unreferenced, e.g. the 1.1.2 usb.key check)
-python tools/refs.py firmware/1.1.2_APPS.bin 0x107639da
-python tools/refs.py firmware/1.1.2_APPS.bin 0x108d081c
-
-# Disassemble at paddr
-python tools/dis.py 0x108d081c 40
+# desmontar
+python3 tools/dis.py 0x108d081c 40
 ```
 
-## Key Findings (verified)
+Dependências: Python 3, `capstone`, `unicorn` (só para `prove_overflow.py`). As imagens
+ficam em `~/projects/zeebo-lle/nand/`, symlinkadas em `firmware/`.
 
-### Validation logic (APPS.bin 1.1.2, Ghidra decompiled)
-- `check_61u_key @ 0x108d081c`: resolve mcp path → resolve card0 path →
-  read both (heap `fileSize+1`, bounded) → **`strcmp(mcp_content,
-  card0_content)`** → **RDevMap RPC** (the port-mapping service; §32b).
-  Control flow and `strcmp` confirmed at instruction level (§30c/§30d); the
-  key strings are loaded by `adr` (§30a — §2b's "no xrefs" was a tool blind
-  spot, not a missing reference). ⚠ The old "SUCCESS(0,6) → event gate"
-  reading is **retired** as a *local control-flow* description: nothing
-  branches on `r1` here. But `r1` is not dead either — it is shipped as the
-  second argument of the RDevMap RPC (§32c, corrected in §33a), so 0 vs 6 is
-  real payload interpreted wherever the RPC is served. Unknown still (§32d).
-  ⚠ Further narrowed in **§37b**: a census of all 22 RDevMap call sites shows
-  argument 2 is **caller-dependent** — the near-clone `0x108d07a0` reports
-  `4` on the same "keys matched" event where `check_61u_key` reports `6` — so
-  `6` is not a shared "success/unlock" value. Argument 1 discriminates the
-  caller (`r0`=0 here, `r0`=1 in the clone), not the outcome.
-- **Fail-open: CONFIRMED at instruction level (§30e).** An unresolvable
-  `mcp/61u.key` makes the resolve helper return `0x0d`, and `check_61u_key`
-  then reports code **6** — the *same* code the strcmp-equal path reports.
-  Only "opened but NULL" and "strcmp mismatch" report code 0. So removing
-  `mcp/61u.key` (what the Hospital does) is enough for permanent DIAG. Still
-  open: what report codes 6 vs 0 do downstream (the `0x97`/`0x10a` gate) and
-  why a present non-empty internal key short-circuits (§30e-bis).
-- No IMEI/serial/NV read, no crypto, no length/charset check. Keygen
-  secret is TecToy-side only (provisioning code absent from firmware).
-- **`arg2` decoded — it is the RDevMap *device id*, not a status code (§40a).**
-  `check_61u_key` calls `rdm_assign_port(service=0, device=6)`, and device 6 is
-  **"USB SER1"** in the AMSS `RDM_DEV_MAP` table (`0x17567744`, 24 entries,
-  indexed by the getter `0x16E07BFA`). The near-clone calls
-  `(service=1, device=4 = "USB MDM")`. So the check ends by assigning DIAG to
-  USB SER1 — the literal wiki path. §37c (the interface id is a relocated
-  shared-memory pointer) remains true, but it no longer blocks anything.
-- The trigger for the check is **two levels up** and not yet closed (§37a):
-  `0x108d081c ← 0x108d25c2 ← 0x108d2c02`, and `0x108d2c02` has exactly one
-  inbound reference of any kind — a data pointer at `0x108d4f18` (Thumb-form),
-  which itself has no inbound reference. Unresolved: live vtable dispatch vs
-  stale descriptor.
-- ARM11-only: no modem/RPC involvement (`re/notes.md` §2e).
+## O núcleo: `check_61u_key` (`0x108D081C`)
 
-### Data (10 pairs + 3 unpaired keys + 2 unpaired IMEIs)
-- Duplicate key `3ulp223EpFKhDT` for 2 IMEIs (possible spreadsheet error).
-- Batch hypothesis falsified at available granularity.
-- Key alphabet NON-uniform (uppercase bias, χ²-confirmed); 80-bit value
-  uniform, bias lives in the encoding step. No timestamp/CRC structure.
-- `61s.dat` = SIM PIN (4 digits), unrelated. Wiki mirrors in `docs/`.
+```
+0x108D081E  OEMFS_Test("fs:/mcp/61u.key")      ; resolve + stat da cópia interna
+            != 0  →  assign(0, 6) e retorna    ; FAIL-OPEN: arquivo ausente libera
+0x108D0834  OEMFS_Test("fs:/card0/61u.key")    ; cópia do cartão
+            != 0  →  assign(0, 0)              ; NULL DEV: fecha a porta
+0x108D083E  lê a interna  →  buffer A
+0x108D0848  lê a do cartão →  buffer B
+0x108D085E  strcmp(A, B)
+            igual    →  assign(0, 6)           ; 6 = "USB SER1" na RDM_DEV_MAP
+            diferente→  assign(0, 0)           ; NULL DEV
+```
 
-### Closed avenues
-zloader (sig bypass only), Z-Wheel (no key refs), modem EFS (NV only),
-SMS remote injection (no modem-autonomous path), sibling MSM7201A
-basebands (same SPC family), presence-only validation (dead: strcmp
-exists), overflow via key file (bounded reads).
+- `0x10AF1534` = **`OEMFS_Test`** (nome vem do próprio log, `"OEMFS_Test(%s)"`): devolve
+  `0x0D` quando o caminho não resolve — é o código que produz o fail-open.
+- A checagem roda na **inicialização do cartão** (`fn~0x108D25C2`, loga
+  `"Initialization CardStatus = %d"`), não num applet.
+- `rdm_assign_port` tem **30 call sites** no APPS (dois veneers de 23 e 5, mais 2 diretos),
+  e os argumentos vêm de configuração em runtime — o mapa de portas é configuração, não
+  constante.
 
-### `usb.key` (TripleOxygen recipe) — closed on 1.1.2
-The wiki's empty-`usb.key`-on-SD trick is documented for **1.1.1**. The
-firmware consumer of that file on 1.1.2, `fn~0x107639da` in `fs_hotplug.c`, is
-**present but unreferenced**: zero `bl`/`blx` callers in the whole APPS text
-range, no PLT slot, no pointer to it anywhere in the image, and it is not a
-vtable method. So on 1.1.2 the check cannot run, and creating the file is
-predicted to do nothing. Two earlier claims about it are retracted: the
-"vtable method" reading (no such entry at `0x11459b08`) and "path composed at
-runtime" (two complete literals are used). See `re/notes.md` §36g.
+## Vocabulário (usar sempre assim)
 
-**↻ §40b: a third consumer is alive — in the AT table.** `0x103611EE` does
-`adr r0,"/usb.key"` and is referenced exactly once in the image: the Thumb
-pointer `0x103611EF` at `0x113D0950`, which is the AT entry **`+LCTUSBDISABLE`**.
-Its success path ends in `[shell+0x54](3, arg, 0x7000)` — the same port-map hook
-AUXSETTINGS uses. So the hotplug path is dead, but `usb.key` itself is not: it is
-reachable from AT. Open: whether `0x112A116A` opens/creates the file or only
-formats it for the log.
+| termo | o que é |
+|---|---|
+| **eNAND** | o chip de 1 GB que guarda o sistema |
+| **EFS** | o sistema de arquivos do console (servido pelo AMSS) |
+| **`fs:/mcp`** | nome BREW da **raiz** do EFS — `fs:/mcp/61u.key` é `/61u.key` |
+| **`/card0`** | o cartão SD externo |
+| **imagem** | dump da eNAND gravado num cartão (kit de clone) |
 
-### Open avenues (need hardware or people)
-See **`HARDWARE_TODO.md`** for the full list — it is organised by access tier
-(A: SD/USB only → E: needs another person), gives each test a pre-registered
-prediction and a reading for *both* outcomes, and records the dependency
-order. Short version:
+## Rotas, e onde cada uma parou
 
-**Top hardware test:** locked console with `mcp/61u.key` removed, to test the
-confirmed fail-open (§30e) on a path that is live by reference
-(`bl @0x108d2694`). The reading is now unambiguous: success = `assign(0,
-USB SER1)` applied (§40a); failure = the trigger never ran (§37a) or the
-assignment was overwritten. **No static blocker remains on this route.**
+| rota | estado |
+|---|---|
+| Gerar a chave a partir do IMEI | **morta** — `strcmp` sem keygen; valor é arbitrário |
+| Chave no cartão igual à interna | [I] funciona; depende de saber a interna |
+| Apagar a interna (fail-open) | [I] provado no binário; falta bancada (é o Teste 6) |
+| `AT+LCTUSBLOCK` grava a chave | [I] grava verbatim, apaga antes; **partição alvo não resolvida** (§39b) |
+| `AT+LCTUSBDISABLE` | [I] chama o hook de enable do AUXSETTINGS **sem** tocar na chave; depende de haver canal AT |
+| Port Map via AUXSETTINGS | [D] documentado no wiki; exige BREW/JTAG |
+| Persistência do Port Map | [H] o `rdevmap` da AMSS abre/cria arquivo EFS; achar o caminho exige Ghidra (A5) |
+| `usb.key` vazio (receita do wiki) | **morta em 1.1.2** — zero chamadores; era de 1.1.1 |
+| Canal AT antes do DIAG | **não é determinável estaticamente** — é o teste de bancada que decide |
 
-AT write primitive: `AT+LCTUSBLOCK="<content>"` writes the content **verbatim**
-into `/61u.key` — no keygen, no derivation. ⚠ **Which partition that is, is
-unresolved** (`re/notes.md` §39b): §28d's "relative ⇒ internal mcp" inference
-was downgraded, because this image addresses `lctsys` under `fs:/lctsys`,
-`fs:/card0/lctsys` *and* `fs:/mcp/lctsys`, and `/61u.key`'s leading `/` means
-"root of the current volume", which has no file backing. If the channel *is*
-reachable without DIAG, and the target turns out to be the internal key, then
-writing a chosen value there plus the same on the SD defeats
-`strcmp(mcp, card0)` with no keygen. Two blockers, both hardware-only: which
-volume `/61u.key` resolves to, and which port carries the parser. See
-`HARDWARE_TODO.md`.
+## O que mudou de valor nos últimos dias
 
-**↻ §40b adds a better sibling:** `+LCTUSBDISABLE` drives `/usb.key` and the
-port-map hook directly, which makes "which volume" moot — the question reduces to
-"does any port answer AT before DIAG". See `HARDWARE_TODO.md` test 2b.
+- `mcp` não é pasta: é a raiz. Reconcilia o que o Pedro vê no RevSkills com o que o
+  firmware lê (§50b).
+- RevSkills **não pede SPC** para ler nem gravar arquivo interno (§50a) — o gate que
+  aparecia em fóruns de BREW não se aplica a este console.
+- O log é uma péssima âncora: três mensagens do Port Map e a do registro de comandos AT
+  apontam para registros que nada carrega. Quando a string só tem ponteiro `dat`, o
+  caminho é por comportamento, não por xref.
 
-All hardware-dependent work is tracked in **`HARDWARE_TODO.md`**, which also
-records what a null result would and would not prove. Also open: EMAPPLET Memory Copy (no sig gate in copy
-flow), Text Script auto-copy (DIAG-gated per wiki), DIAG fuzz pre-gate +
-SPC defaults (`tools/diag_fuzz.py` ready), garbage-key confirm test
-(`61u.key.bad`, predicts FAIL), JNE-crack (`04d1→00bf` at file
-`0x80c864`, needs NAND write), EDL 9008 probe (top payoff if unfused),
-more pairs/keys (Layo, Telegram), TecToy tool/DB leak, timing oracle
-(impractical), UART pads, 1.1.x downgrade (no image).
+## Dados
 
-See `re/notes.md` §16 for the ranked 14-vector attack surface map.
+10 pares IMEI↔chave (`data/spreadsheet.csv`), 3 chaves sem IMEI, 2 IMEIs sem chave. Uma
+chave duplicada (`3ulp223EpFKhDT`) para dois IMEIs. O alfabeto tem viés de maiúsculas; não
+há estrutura de timestamp nem CRC. `61s.dat` é PIN de SIM, não tem relação.
 
-## Resources
+## Para a comunidade
 
-- **TripleOxygen Wiki**: https://www.tripleoxygen.net/wiki/console/zeebo/61u.key
-- **Spreadsheet**: https://docs.google.com/spreadsheets/d/1Rd9UGbUBCqipReINDDyM0gFQITxU_hE3l5IxNtlvLV8
-- **GBAtemp thread** (SebaG20xx's strcmp discovery): https://gbatemp.net/threads/im-trying-to-figure-out-a-more-practical-and-easy-way-to-unlock-jailbreak-zeebo-consoles.653809/
-- **NAND Images**: `~/projects/zeebo-lle/nand/` (symlinked in `firmware/`)
-- **Z2Shell (SterTheStar)**: https://github.com/SterTheStar/Z2Shell — RE do shell
-  Z-Wheel e exploit por arquivo de dados (`.qxm`/`.qxa`). Material reproduzível
-  importado em `external/z2shell/` (licença em `PROVENANCE.md`, auditoria em
-  `docs/z2shell_crosscheck.md`).
+- `docs/nota_publica.md` — o que está provado, o que é lenda, e dois pedidos (pares de
+  chave e um console descartável para bancada). É o texto para postar no grupo.
+- `docs/kit_de_clone.md` — o que se sabe sobre trocar a eNAND por um adaptador de SD, e
+  as quatro lacunas que só quem já fez pode fechar (diagrama de ligação, part number,
+  versão de firmware, teste do fail-open).
 
-## License
+## Recursos
 
-Research/educational purposes only. Zeebo is abandoned hardware.
+- TripleOxygen Wiki: https://www.tripleoxygen.net/wiki/console/zeebo/61u.key
+- Dumps do console: https://www.tripleoxygen.net/files/devices/zeebo/dump/
+- Planilha de pares: https://docs.google.com/spreadsheets/d/1Rd9UGbUBCqipReINDDyM0gFQITxU_hE3l5IxNtlvLV8
+- Thread do GBAtemp (descoberta do strcmp): https://gbatemp.net/threads/im-trying-to-figure-out-a-more-practical-and-easy-way-to-unlock-jailbreak-zeebo-consoles.653809/
+- Z2Shell: https://github.com/SterTheStar/Z2Shell (material em `external/z2shell/`,
+  licença em `PROVENANCE.md`)
+
+## Licença
+
+Pesquisa e preservação de hardware abandonado. O Zeebo é um console descontinuado; nada
+aqui distribui software licenciado da TecToy ou da Qualcomm. O material importado do
+Z2Shell mantém a licença de origem — confira antes de reaproveitar.
