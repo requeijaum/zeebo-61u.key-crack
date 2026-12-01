@@ -1,7 +1,7 @@
 # STATE — o estado atual do projeto, em uma página
 
 > Este arquivo é **autoritativo**. Se divergir de `re/notes.md`, vale este aqui e a
-> nota está errada. `re/notes.md` é o registro histórico (52 seções, com retratações
+> nota está errada. `re/notes.md` é o registro histórico (51 seções, com retratações
 > inline); este é o retrato de hoje, 2026-11-30.
 >
 > Cada afirmação carrega o tipo de evidência:
@@ -99,5 +99,6 @@ irreversível).
    antes de confiar em qualquer zero (7/7 verde em 2026-11-30). Quatro bugs de ferramenta
    já geraram quatro conclusões retratadas.
 4. **Toda afirmação nas notas leva tipo de evidência** ([I]/[S]/[D]/[H]).
-5. **Não chamar coisas diferentes pelo mesmo nome**: eNAND ≠ volume `/mcp` ≠ `card0` ≠
-   imagem (§48d).
+5. **Não chamar coisas diferentes pelo mesmo nome**: eNAND (chip) ≠ EFS (sistema de
+   arquivos; `fs:/mcp` é o nome BREW da **raiz**, não um diretório) ≠ `card0` (cartão) ≠
+   imagem (dump). §50b corrigiu a leitura antiga de "volume /mcp".

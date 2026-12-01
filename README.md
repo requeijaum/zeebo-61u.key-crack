@@ -14,8 +14,9 @@ onde ela mora, e quais rotas abrem a porta de diagnóstico **sem** chave.
    `/card0/61u.key` (cartão): iguais → mapeia DIAG em USB SER1; diferentes → fecha a porta.
 2. Se a cópia **interna não existe**, a porta abre do mesmo jeito (**fail-open**), o que
    valida a lenda do "desbloqueio apagando o arquivo".
-3. Qualquer valor serve como chave — não há validação de formato, de IMEI nem de
-   comprimento. Não existe keygen, e a trilha de gerar chave está encerrada.
+3. Qualquer valor serve como chave: não há validação de formato nem leitura de IMEI — o
+   que vale é as duas cópias serem iguais. Não existe keygen, e a trilha de gerar chave
+   está encerrada.
 
 ## Estrutura
 
@@ -50,9 +51,11 @@ zeebo-61u.key-crack/
 │   ├── audit_refs.py     varredura exaustiva (fecha negativo; ~2 min por alvo)
 │   ├── dis.py            desmonta em paddr (--arm para ARM)
 │   ├── validate.py       checagem de formato (não é keygen — a trilha morreu)
-│   ├── hunt_refs.py, diag_fuzz.py, prove_overflow.py, make_evil_sd.py, bad_sd.py
+│   ├── diag_fuzz.py      quadros QCDM/DIAG (⚠ nunca rodou em console)
+│   ├── hunt_refs.py, prove_overflow.py, make_evil_sd.py, bad_sd.py
 ├── firmware/             symlinks para as imagens 1.1.2 (APPS + AMSS) e strings
-├── data/                 10 pares IMEI↔chave + chaves/IMEIs soltos
+├── data/                 10 pares IMEI↔chave, chaves/IMEIs soltos e imagens de SD do
+│                         trilho BadSDCard (evil*.zip)
 ├── 61u.key.bad           controle negativo (14×A) para bancada
 ├── BadZeeSIMCard/        projeto irmão: design de sistema (USIM emulado) — EN
 ├── external/z2shell/     material importado (licença em PROVENANCE.md)
@@ -77,7 +80,9 @@ python3 tools/dis.py 0x108d081c 40
 ```
 
 Dependências: Python 3, `capstone`, `unicorn` (só para `prove_overflow.py`). As imagens
-ficam em `~/projects/zeebo-lle/nand/`, symlinkadas em `firmware/`.
+ficam em `~/projects/zeebo-lle/nand/`, e `firmware/` guarda **symlinks absolutos** para
+elas — num clone limpo os links não resolvem até você criar esse caminho (ou apontar os
+links para o seu dump).
 
 ## O núcleo: `check_61u_key` (`0x108D081C`)
 

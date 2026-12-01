@@ -278,6 +278,10 @@ If either path copies SD → internal without DIAG, that is an alternative to
 
 ### 7. DIAG fuzz pre-gate + SPC defaults
 
+> Nota (§50a): o Pedro grava arquivo interno pelo RevSkills **sem** SPC, então o EFS não
+exige SPC neste console. Este teste continua valendo para o *envelope* do DIAG (quais
+comandos respondem antes da porta estar mapeada), não para EFS.
+
 **Tool:** `tools/diag_fuzz.py` — **UNTESTED, no hardware behind it.** Speaks raw
 QCDM/DIAG frames (unescaped `0x7E` framing, `0x7D`+`0x20` escaping, CRC-16/CCITT)
 for unauthenticated commands and SPC/password defaults, aimed at the test-4 boot
