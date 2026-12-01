@@ -52,7 +52,7 @@ Pré-requisito: `docs/dia_do_console.md` preenchido, com o campo "é descartáve
 |---|---|---|
 | B6 | `AT+LCTUSBDISABLE` — chama o hook de enable do AUXSETTINGS sem tocar na chave (§48) | baixo (`/usb.key` é inerte em 1.1.2) | unlock sem chave |
 | B7 | `AT+LCTUSBLOCK="AAAAAAAAAAAAAA"` + cartão com a mesma string | **alto** (apaga a chave interna antes de gravar, §47) | unlock por escrita + responde a partição alvo (§39b) |
-| B8 | Apagar `/mcp/61u.key` com DIAG já aberto (RevSkills) e reiniciar sem cartão | **irreversível** | fail-open permanente confirmado em bancada (§30e) |
+| B8 | Apagar `/61u.key` na raiz do EFS com DIAG já aberto (RevSkills, **sem SPC** — §50a) e reiniciar sem cartão | **irreversível** | fail-open permanente confirmado em bancada (§30e) |
 | B9 | Autocópia: num console já aberto, plantar o marcador e ler `fs:/mcp/lctsys/sdautocopy.log` | baixo | fecha §45g/§45i (EM/DIAG ou boot) |
 | B10 | Validar o **kit de clone** (imagem de eNAND + adaptador SD) num console descartável | médio (solda) | entrega de valor real à comunidade |
 | B11 | Sonda **EDL/JTAG** (`docs/edl_probe.md`) | médio | se B3 falhar, é a última rota de software-ish |
