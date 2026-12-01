@@ -1,5 +1,9 @@
 # Dia do console — roteiro de bancada (7 testes, em ordem)
 
+> **BLOQUEADO em 2026-12-01: não há console.** Este roteiro existe para o dia em que
+> houver um (doado, emprestado, ou de alguém da comunidade). Enquanto isso, o pedido
+> mínimo que não exige o console conosco é `docs/pedido_captura_rdm_map.md`.
+
 > Substitui o `HARDWARE_TODO.md` como ferramenta de campo. O `HARDWARE_TODO` continua
 > valendo como catálogo; **este** é o roteiro para executar com o console na mão.
 > Contexto e estado: `STATE.md`. Evidência de cada predição: `re/notes.md` §§ indicados.

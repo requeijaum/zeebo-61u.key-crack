@@ -33,7 +33,12 @@ Ordem dentro de cada bloco é a de execução, não a de importância.
 
 ---
 
-# B. COM hardware real
+# B. COM hardware real — **BLOQUEADO: o projeto não tem console** (2026-12-01)
+
+Nada nesta seção pode ser executado por quem mantém o repositório. Duas saídas:
+(a) alguém da comunidade roda `docs/valor_ausente.md`… não: roda `docs/pedido_captura_rdm_map.md`
+(2 capturas, reversível) e devolve os arquivos; (b) um console doado/emprestado.
+Até lá, o trabalho anda por análise estática (ver seção A) e emulação.
 
 Pré-requisito: `docs/dia_do_console.md` preenchido, com o campo "é descartável?" respondido.
 

@@ -9,6 +9,12 @@
 > citado) · **[D]** dado de campo (corpus, relato de pessoa, bancada) ·
 > **[H]** hipótese (sem prova; não agir como fato).
 
+> **Restrição de campo (2026-12-01):** o projeto **não tem console Zeebo físico**. Os
+> Testes 1–7 de `docs/dia_do_console.md` estão bloqueados; o único pedido de bancada que
+> segue de pé é a captura dupla do `RDM_DEV_MAP` (`docs/pedido_captura_rdm_map.md`), que
+> qualquer pessoa com DIAG aberto consegue fazer em 10 minutos. O trabalho do repositório
+> anda por estática (`re/notes.md`) e pelo que a comunidade devolver.
+
 ## 1. O que o problema realmente é
 
 O console compara dois arquivos de mesmo nome e conteúdo arbitrário:
