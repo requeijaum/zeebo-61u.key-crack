@@ -3898,3 +3898,46 @@ Os candidatos são os dispositivos da `RDM_DEV_MAP` (§48c): UART1/2/3, USB MDM,
 USB SER1, USB SER2, BT SPP. Isso rebaixa o item A8 de "2–4 dias de análise" para
 "**teste de bancada**" — o que, na prática, é a mesma conclusão do `STATE.md` §6, agora
 com a evidência de que a análise estática já deu o que tinha de dar nesse eixo.
+
+### 48i. Suíte de regressão das ferramentas e os quatro bugs que ela fixa
+
+`tools/tests/golden.py` existe porque quatro bugs de scanner produziram quatro conclusões
+publicadas e depois retratadas — cada um seria pego por um caso-ouro:
+
+| bug | caso que pega |
+|---|---|
+| PLT off-by-8 (§39a, §40f) | `find_str_refs/blob-start-is-referenced` (lit + dat) |
+| máscara de ADR com 11 bits (§41e) | `find_str_refs/card0-key-three-adrs` |
+| consulta na paridade errada (§46i) | `refs/copy-routine-has-one-caller` (`0x1035B082` even) |
+| veneer lido como branch (§47e) | `audit_refs/fs_remove-census` (`--slow`) + o caso de blob |
+
+Mais dois casos de "forma de dado": `data/acl-blob-contiguous` (blob referenciado pelo
+início, §48a) e `find_str_refs/blob-interior-is-not` (a linha do `/card0` com zero
+referências próprias). Regra operacional: **antes de publicar um negativo, rodar a suíte.**
+
+### 48j. Backlog A5: o `rdevmap` persiste o mapa em EFS — pista real, e a parede
+
+O módulo `rdevmap.c` da AMSS tem, no mesmo bloco de strings (`foff 0x99FC..0x99FE..`):
+
+```
+can't create efs file, %d      fs_open: errcode %d     no efs file opened
+can't update mapping, %d       fs_close: errcode %d    Open and close callbacks not registered
+null open_func                 null close_func         srv: %d fail to open port
+Assertion RDM_SRV_USE_DEV(service, device) failed
+rdm_assign_port called in ISR
+```
+
+Leitura: o servidor de RDevMap **cria/abre um arquivo EFS e atualiza um mapeamento**
+(serviço→dispositivo) a partir dele. Isso é a persistência do mapa de portas — a
+hipótese do §31d.
+
+A parede, medida hoje: os registros de log dessas mensagens estão no bloco
+`0xd568F4`–`0xd56C00` (o registro de `fs_open: errcode %d` começa em `0xd568E8`, três
+palavras antes do bloco que o §38b varreu), e **nenhum deles tem `ldr` que o carregue** —
+mesmo resultado do §38b. Ou seja, o log está compilado fora e não serve de âncora para
+achar o código que faz o `fs_open`.
+
+Consequência: o A5 deixa de ser quick win. Para seguir é preciso sessão de descompilador
+sobre a região do `rdevmap` na AMSS (Ghidra), procurando chamadas de `fs_open`/`fs_write`
+e a constante de caminho — 2–3 dias, e não há garantia de que o caminho seja uma string
+estática.
