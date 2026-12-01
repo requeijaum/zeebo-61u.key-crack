@@ -4254,3 +4254,76 @@ passa pelo mapa: NV vive em EFS (`/nvm/...`), e o Pedro já grava arquivo intern
 aberta. Falta o número do item (o `#define`) — a busca é no código que chama `nv_read`
 perto desse pool, ou na tabela de nomes do DIAG (`nvitems.xml` do RevSkills), que não está
 neste repositório.
+
+# 53. A5 fechado na metade que faltava: o mapa é o arquivo `RDM_DEV_MAP` [D]+[I]
+
+Caminho: o `nvitems.xml` do RevSkills (baixado do mirror do tripleoxygen, `config/`, 4398
+itens) não tinha o nome `NV_HS_USB_DIAG_ON_LEGACY_USB_PORT`, mas tinha
+**`NV_DIAG_PORT_SELECT_I` id 425**. Fui ver se o item 425 estava provisionado na EFS do
+modem e achei outra coisa, melhor.
+
+## 53a. A EFS do modem tem um arquivo com o nome do mapa
+
+Partição `EFS2` (0x1780000, 5376 KB — `nand.py particoes`). A árvore de diretórios, lida
+com o `tools/efs2_tree.py` novo (ver 53c), mostra na raiz:
+
+```
+/RDM_DEV_MAP        inode/ref 0x4d   type 5     14 gerações no dump
+/nvm   /apps   /export   /sfs   /SUPL   /CGPS_ME   /CGPS_PE
+/pdp_profiles   /sms   /UimReset.Txt   /pbm_phone_uid.dat   /.efs_private
+/nvm/num:  itens 2560..2648 (+ /nvm/num/946, /nvm/num/0)
+raiz também: .DIAGCFG (4x), .DIAGINTMP
+```
+
+**`RDM_DEV_MAP` existe como arquivo na raiz da EFS do modem, reescrito 14 vezes** — o
+sistema é log-estruturado e cada gravação deixa uma geração. É o artefato que o
+`can't create efs file, %d` (`0x143bd88`) do `rdevmap.c` cria. [D] dirent do dump.
+
+## 53b. O descritor do mapa está na AMSS — e o cluster rdm fala com ele por IPC [I]
+
+Em `0x17567728` há uma estrutura que fecha com a tabela de nomes:
+
+```
+0x1756772c  char*  "RDM_DEV_MAP"      <- nome do arquivo
+0x17567730  0
+0x17567734  ff18 ff00                 <- estado/flags (lido como bytes)
+0x17567738  0x18 (24)                 <- MAXDEV / nº de slots
+0x17567744  char*[24]                 <- NULL DEV, UART1..USB SER1(6)..MAXDEV
+```
+
+O endereço `0x17567728` é carregado por quatro pontos do cluster rdm:
+`0x16e06d54`, `0x16e06dd4`, `0x16e07188` e `0x16e078a4`. E aqui está o porquê do negativo
+do §52c: esses pontos **não chamam EFS**; eles conversam com uma fila do Rex
+(`0x16e9b024/0x16e9b02c/0x16e9b034`, com `r0 = [0x1756772c+4]`), ou seja, a EFS é de
+**outro task** — o "componente rdm" — e o mapa que o cluster vê é a cópia espelhada por
+IPC (`rdm_comp_cb_func_ptr`, `rdm_completion_cb_func_ptr`). Isso explica de uma vez o §52c
+(sem `fs_*`) e o §34b (as strings de EFS no `rdevmap.c`).
+
+## 53c. `tools/efs2_tree.py` (novo) e o formato do dirent
+
+O dirent do EFS2, conferido contra o dump:
+
+```
+<nome> 'i' <u32 ref> <u8 reclen> <u8 tipo> <u16 x> <u16 pai> <u8 0>
+reclen = len(nome) + 5
+raiz = ref 0x40; /nvm ref 0x47; /nvm/num ref 0x48
+```
+
+Os `u16` do campo de 4 bytes são `(x, pai)`; ler como um `u32` e deslocar 8 bits dá o pai,
+que foi como o parser do zeebulator acertou. Ref não é único (há registros repetindo 0x40),
+então a árvore usa `(pai, ref)`. O tool não monta conteúdo: o vínculo inode → cadeia de
+páginas continua não resolvido (journal do EFS2), e é o que falta para ler o
+`RDM_DEV_MAP` do dump.
+
+## 53d. Três negativos que economizam bancada
+
+1. **NV_DIAG_PORT_SELECT (425) não está provisionado** nesta EFS: só existem 2560–2648.
+   A pista do §52f perde força para este build — a decisão de porta mora no
+   `RDM_DEV_MAP`, não num item de NV nomeado.
+2. **Não há `61u.key` no dump 1.1.2** em EFS nenhuma: a string aparece 3 vezes
+   (`0x24cc8ac`, `0x24cc8be`, `0x26fb2e5`), todas no código do APPS, zero como nome de
+   arquivo. Ou a chave é provisionada depois da imagem, ou o Pedro gravou a dele.
+   Consequência para a bancada: no console com esta imagem, o `OEMFS_Test` do caminho
+   interno não resolve e o **fail-open do §2 é o que roda** — é exatamente o Teste 6.
+3. `NV_HS_USB_DIAG_ON_LEGACY_USB_PORT` não está no `nvitems.xml` do RevSkills 2.04; é
+   string de log do `hsu_conf_sel_nv.c` e não dá para citá-la como item sem o header.
