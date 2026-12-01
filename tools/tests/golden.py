@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Regression suite for the reference-finding tools.
+
+Why this exists (re/notes.md §48i): four tool bugs produced four published and
+later retracted conclusions -- the ARM PLT off-by-8 (§39a, §40f), the Thumb ADR
+immediate mask with 11 bits instead of 8 (§41e), querying a function address
+with the Thumb bit set (§46i), and a PLT veneer decoded as a branch (§47e).
+Every one of them would have been caught by the cases below, which are all
+*measured* results from notes, not guesses.
+
+Rule this encodes: a negative result from our own tool is not evidence until the
+tool is validated against a known positive. Each case therefore pins both a
+positive and a negative.
+
+Usage:
+    python3 tools/tests/golden.py            # fast set (~3 min)
+    python3 tools/tests/golden.py --slow     # + audit_refs case (~6 min total)
+    python3 tools/tests/golden.py -k refs    # only cases whose name matches
+
+Exit code 0 = all passed. Non-zero = at least one regression.
+"""
+import argparse
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+IMAGE = "firmware/1.1.2_APPS.bin"
+
+# (name, tool, argv, expected_hits, expected_hit_addrs, note)
+CASES = [
+    (
+        "refs/check_61u_key-has-one-caller",
+        "refs.py",
+        [IMAGE, "0x108D081C"],
+        1,
+        ["0x108d2694"],
+        "live path: fail-open rides this call (notes §30b, §40c)",
+    ),
+    (
+        "refs/usbkey-is-unreachable",
+        "refs.py",
+        [IMAGE, "0x107639DA"],
+        0,
+        [],
+        "§36g: zero callers on 1.1.2 -- the wiki recipe is 1.1.1-only",
+    ),
+    (
+        "refs/copy-routine-has-one-caller",
+        "refs.py",
+        [IMAGE, "0x1035B082"],
+        1,
+        ["0x1035dd3e"],
+        "§45j was wrong; caught by querying the EVEN address (§46i)",
+    ),
+    (
+        "find_str_refs/blob-start-is-referenced",
+        "find_str_refs.py",
+        [IMAGE, "--addr", "0x102F9438"],
+        2,
+        ["0x112efb10", "0x112efb54"],
+        "a blob is reached via its FIRST line (lit + table pointer)",
+    ),
+    (
+        "find_str_refs/blob-interior-is-not",
+        "find_str_refs.py",
+        [IMAGE, "--addr", "0x102F956D"],
+        0,
+        [],
+        "the /card0 ACL line has zero own refs -- not proof it is unused (§48a)",
+    ),
+    (
+        "find_str_refs/card0-key-three-adrs",
+        "find_str_refs.py",
+        [IMAGE, "--str", "fs:/card0/61u.key"],
+        3,
+        ["0x108d07c4", "0x108d0834", "0x108d0848"],
+        "the SD side of the strcmp, plus the near-clone that reads it too",
+    ),
+    (
+        "audit_refs/fs_remove-census",
+        "audit_refs.py",
+        [IMAGE, "0x10B96BB8"],
+        11,
+        ["0x10AFF1C2"],
+        "§47a; count includes one PLT veneer false positive (§47e)",
+        "slow",
+    ),
+]
+
+HITS_RE = re.compile(r"(\d+)\s+hit\(s\)")
+# find_str_refs prints "  lit @0x112efb10 ..."; refs.py prints "  0x108d2694  bl".
+# Accept both -- the missing "@" was a real false FAIL on the first run.
+ADDR_RE = re.compile(r"@?0x([0-9a-fA-F]{6,8})")
+
+
+def run_case(case):
+    name, tool, argv, want_n, want_addrs, note = case[:6]
+    cmd = [sys.executable, str(ROOT / "tools" / tool), *argv]
+    t0 = time.time()
+    proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    dt = time.time() - t0
+    out = proc.stdout + proc.stderr
+
+    problems = []
+    if proc.returncode != 0:
+        problems.append("tool exit %d" % proc.returncode)
+
+    found = [int(m) for m in HITS_RE.findall(out)]
+    if not found:
+        problems.append("no 'N hit(s)' line in output")
+    else:
+        # last N-hit line is the total for the single-target invocations used here
+        got_n = found[-1]
+        if got_n != want_n:
+            problems.append("hits %d != expected %d" % (got_n, want_n))
+
+    got_addrs = {a.lower().replace("0x", "") for a in ADDR_RE.findall(out)}
+    for a in want_addrs:
+        if a.lower().replace("0x", "") not in got_addrs:
+            problems.append("missing hit address %s" % a)
+
+    return name, not problems, problems, dt, note
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("-k", dest="filter", default=None)
+    ap.add_argument("--slow", action="store_true",
+                    help="also run the audit_refs case (~2 min on its own)")
+    args = ap.parse_args()
+
+    cases = [c for c in CASES if not args.filter or args.filter in c[0]]
+    skipped = [c for c in cases if "slow" in c[6:] and not args.slow]
+    cases = [c for c in cases if "slow" not in c[6:] or args.slow]
+    if not cases:
+        print("no case matches %r" % args.filter)
+        return 2
+
+    failures = 0
+    print("golden reference-tool suite -- %d case(s), image %s\n" % (len(cases), IMAGE))
+    if skipped:
+        print("skipped (use --slow): %s\n" % ", ".join(c[0] for c in skipped))
+    for case in cases:
+        name, ok, problems, dt, note = run_case(case)
+        status = "PASS" if ok else "FAIL"
+        print("%-4s %-42s %5.1fs  %s" % (status, name, dt, note))
+        for p in problems:
+            print("       - %s" % p)
+        failures += 0 if ok else 1
+
+    print("\n%d/%d passed" % (len(cases) - failures, len(cases)))
+    if failures:
+        print("REGRESSION: a tool result changed. Do not trust new negatives from")
+        print("that tool until this suite is green again (notes §48i).")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

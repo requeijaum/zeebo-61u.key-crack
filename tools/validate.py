@@ -7,7 +7,8 @@ NOT a format gate. check_61u_key@0x108d081c resolves fs:/mcp/61u.key, then
 fs:/card0/61u.key, reads both, and requires strcmp(mcp, card0) == 0
 (fail-open iff the internal key is missing). This module implements the
 FORMAT check only, plus legacy hypothesis tests kept for the record.
-Use tools/stats.py and tools/bruteforce.py for current analysis.
+The generator hypotheses those tests served are CLOSED: see attic/README.md and
+STATE.md. Nothing here generates a key, and nothing should.
 """
 
 import os
