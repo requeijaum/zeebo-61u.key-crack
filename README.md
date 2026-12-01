@@ -57,7 +57,9 @@ zeebo-61u.key-crack/
 ├── data/                 10 pares IMEI↔chave, chaves/IMEIs soltos e imagens de SD do
 │                         trilho BadSDCard (evil*.zip)
 ├── 61u.key.bad           controle negativo (14×A) para bancada
+├── BadSDCard/            trilho do cartão (LFN/FAT32) — **homebrew, não desbloqueio**
 ├── BadZeeSIMCard/        projeto irmão: design de sistema (USIM emulado) — EN
+├── out/                  artefatos gerados (imagens de SD .raw.zst + metadados .json)
 ├── external/z2shell/     material importado (licença em PROVENANCE.md)
 └── external/upstream/    submódulo SterTheStar/Z2Shell
 ```
@@ -134,11 +136,14 @@ links para o seu dump).
 
 - `mcp` não é pasta: é a raiz. Reconcilia o que o Pedro vê no RevSkills com o que o
   firmware lê (§50b).
-- RevSkills **não pede SPC** para ler nem gravar arquivo interno (§50a) — o gate que
+- RevSkills **não pede SPC** para ler nem gravar arquivo interno (§50a) [D] — o gate que
   aparecia em fóruns de BREW não se aplica a este console.
 - O log é uma péssima âncora: três mensagens do Port Map e a do registro de comandos AT
   apontam para registros que nada carrega. Quando a string só tem ponteiro `dat`, o
   caminho é por comportamento, não por xref.
+
+O plano completo, com e sem hardware, está em `docs/BACKLOG.md`. Os dois trilhos separados
+(BadSDCard, BadZeeSIMCard) têm branches prontos em `origin/split/*` — ver `docs/split.md`.
 
 ## Dados
 
