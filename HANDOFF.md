@@ -1,9 +1,11 @@
 # Handoff snapshot — 2026-09-29
 
-Living docs: `README.md` (status), `PLAN.md` (phases + verdict log),
+Living docs: `STATE.md` (autoritativo, uma página — leia primeiro),
+`README.md` (descrição do repo), `PLAN.md` (phases + verdict log),
 `ELI5.md` (plain-language walkthrough of `check_61u_key`),
-`HARDWARE_TODO.md` (everything blocked on a console/port/person),
-`re/notes.md` (§1–§40, full RE record). This file is a pointer, not a copy.
+`HARDWARE_TODO.md` (catálogo do que está bloqueado) e `docs/dia_do_console.md`
+(roteiro executável de bancada). `re/notes.md` (§1–§48) é o registro histórico.
+This file is a pointer, not a copy.
 External material imported from Z2Shell: `external/z2shell/` (origem, hashes e
 licença em `PROVENANCE.md`); auditoria em `docs/z2shell_crosscheck.md`.
 
@@ -34,7 +36,9 @@ licença em `PROVENANCE.md`); auditoria em `docs/z2shell_crosscheck.md`.
   `(service=1, device=4 = "USB MDM")`. So `6` was never a status code: §37b's
   caller-dependence is two different *devices* on two *services*, and fail-open
   means "assign USB SER1 to service 0" — literally the wiki's Port Map > Diag >
-  USB SER1. Still unknown: the service **names** (no name table found) and
+  USB SER1. Full `RDM_DEV_MAP` (24 names, incl. `0 = NULL DEV`) in `re/notes.md`
+  §48c — and note that the mismatch branch assigns **NULL DEV**, i.e. it actively
+  closes the port. Still unknown: the service **names** (no name table found) and
   whether `assign_port` persists the map or needs the open/close cycle.
 - **⛔ AMSS log records are PROVABLY dead (§38b); the log→`arg2` route is
   closed.** A complete `ldr [pc,#imm]` index of the modem image (291,233 sites,
@@ -174,8 +178,8 @@ Lei 12.735/2012). Read-only use, or not at all. See §28g.
 ```bash
 cd /home/rafaelfrequiao/projects/zeebo-61u.key-crack
 git log --oneline -5 && git status --short
-python tools/stats.py data/spreadsheet.csv --serials
-python tools/bruteforce.py data/spreadsheet.csv
+cat STATE.md                      # ★ leia isto primeiro (autoritativo)
+python3 tools/tests/golden.py     # valide as ferramentas antes de qualquer negativo
 python tools/diag_fuzz.py --dry-run
 # string/function reference finder (ADR, LDR-literal, movw/movt, PLT, callers)
 python tools/find_str_refs.py firmware/1.1.2_APPS.bin --str "usb.key" \

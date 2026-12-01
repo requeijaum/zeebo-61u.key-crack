@@ -1,0 +1,126 @@
+# Dia do console — roteiro de bancada (6 testes, em ordem)
+
+> Substitui o `HARDWARE_TODO.md` como ferramenta de campo. O `HARDWARE_TODO` continua
+> valendo como catálogo; **este** é o roteiro para executar com o console na mão.
+> Contexto e estado: `STATE.md`. Evidência de cada predição: `re/notes.md` §§ indicados.
+
+## Antes de ligar — preencha isto
+
+| campo | valor |
+|---|---|
+| console (identificação) | |
+| IMEI | |
+| firmware (1.1.0 / 1.1.1 / 1.1.2) | |
+| eNAND original? já foi trocada? | |
+| já esteve desbloqueado? | |
+| é descartável? (pode ficar inutilizável) | sim / **não** |
+| existe backup/dump deste console? | |
+
+**Regra de parada:** se "é descartável" = **não** e não há dump, execute só os testes 1 e 2.
+Os testes 4–6 podem deixar o console permanentemente sem chave ou permanentemente aberto —
+o que é o objetivo num console de estudo e é dano num console de uso.
+
+## Gravação dos resultados (senão o resultado não é reutilizável)
+
+Para cada teste anote, no mínimo: `lsusb` **antes** e **depois** (VID:PID completos),
+`dmesg | tail -30`, se o console bootou normalmente, e o que apareceu na tela. A ausência
+de um resultado de DIAG só vale se você também registrou que a porta USB enumerou.
+
+---
+
+## Teste 1 — linha de base, sem cartão (não destrutivo)
+
+Ligue o console **sem SD**, espere 60 s, capture `lsusb` a cada 5 s.
+
+**Predição [I §2d-i]:** nenhum VID:PID de DIAG aparece na inicialização.
+**Se aparecer:** achado maior — a porta abre sem chave e sem cartão; pare o roteiro e
+documente (IMEI, firmware, dump).
+
+---
+
+## Teste 2 — controle negativo, chave inválida no SD (reversível)
+
+Cartão FAT32 com **só** `61u.key` = `AAAAAAAAAAAAAA` (ou o `61u.key.bad` do repo).
+
+**Predição [I §48c]:** nada. O ramo de "diferente" atribui `NULL DEV` — fecha ativamente.
+**Ambiguidade honesta:** se a chave interna deste console for desconhecida, "nada
+aconteceu" tem duas causas (chave presente e diferente, ou ausente → fail-open que já
+estava aberto). Registre isso; não conte como prova nem como contraprova.
+
+---
+
+## Teste 3 — achar o canal AT (decisivo, não destrutivo)
+
+O projeto inteiro depende disto (`STATE.md` §6). Com DIAG **fechado**, procure qualquer
+porta que responda AT:
+
+1. `lsusb -v` para enumerar as interfaces expostas (procure CDC-ACM / vendor-specific).
+2. Em cada `/dev/ttyUSB*` ou `/dev/ttyACM*` que aparecer: `picocom -b 115200 <dev>` e
+   envie `AT` + Enter.
+3. Se houver pads UART na placa, repita em 115200 8N1.
+4. Registre a resposta: `OK` = achou. Silêncio = não achou naquele transporte.
+
+**Predição [H §28f]:** nenhuma porta responde com DIAG fechado.
+**Se responder `OK`:** pule para o teste 4 imediatamente — é o cenário de maior retorno.
+
+---
+
+## Teste 4 — `AT+LCTUSBDISABLE` (baixo risco, só se o teste 3 passou)
+
+Envie `AT+LCTUSBDISABLE`. O handler abre `/usb.key` e **sempre** chama o hook de enable
+do AUXSETTINGS `[+0x54](3, arg, 0x7000)` [I §48].
+
+**Predição [H]:** nada muda (o hook provavelmente só relê o mapa persistido).
+**Se DIAG aparecer:** desbloqueio keyless resolvido por software. Documente e pare —
+não execute o teste 5 neste console.
+
+**Reversibilidade:** o arquivo `/usb.key` é inerte nesta versão (§36g); o efeito é não
+destrutivo. É por isso que este vem antes do 5.
+
+---
+
+## Teste 5 — `AT+LCTUSBLOCK` (destrutivo: apaga a chave interna)
+
+Somente se 3 passou. Envie `AT+LCTUSBLOCK="AAAAAAAAAAAAAA"` (14 caracteres, entre aspas —
+o parser exige as duas) e reinicie o console com um cartão contendo exatamente
+`AAAAAAAAAAAAAA` em `61u.key`.
+
+Semântica medida [I §47]: o handler **remove** `/61u.key` e depois grava o argumento.
+
+**Predição [H §39b]:** se o alvo for o volume interno (`fs:/mcp`), DIAG aparece no boot
+seguinte. Se o alvo for `card0`, nada muda e a chave interna continua lá.
+
+**Leituras:**
+- DIAG aparece → rota keyless resolvida **e** partição alvo respondida (§39b fechado).
+- Nada muda → rode o teste 2 de novo: se agora também nada acontece, o comando não
+  atingiu o volume interno.
+- **Console não boota** → o write caiu em lugar errado. Pare tudo, documente os endereços
+  e o `lsusb`.
+
+**Irreversível.** A chave original (se existia) se perde. Se o console é de uso, pule.
+
+---
+
+## Teste 6 — confirmar o fail-open apagando a chave (só com DIAG já aberto)
+
+Com a porta DIAG aberta (por qualquer meio), apague `/mcp/61u.key` via RevSkills/diag-FS,
+reinicie **sem** cartão.
+
+**Predição [I §30e]:** a porta continua aberta, agora permanentemente e sem cartão.
+Este é o teste que fecha o §30e em bancada e o que a comunidade fez por hardware.
+
+---
+
+## Ordem obrigatória e o que cada teste decide
+
+| # | teste | risco | decide |
+|---|---|---|---|
+| 1 | baseline sem cartão | nenhum | existência de rota sem chave |
+| 2 | controle negativo | nenhum | que o ramo "diferente" fecha |
+| 3 | achar AT | nenhum | **o projeto inteiro** |
+| 4 | `+LCTUSBDISABLE` | baixo | unlock sem chave, sem tocar no arquivo |
+| 5 | `+LCTUSBLOCK` | alto (apaga chave) | unlock por escrita + volume alvo |
+| 6 | apagar chave com DIAG | alto (irreversível) | fail-open permanente |
+
+Se o teste 3 falhar, os testes 4–6 não existem: o projeto entrega por hardware
+(kit de clone: imagem de eNAND + adaptador SD + procedimento) e diz isso publicamente.

@@ -35,11 +35,13 @@ DIAG fuzz, more pairs, garbage-key confirm test.
 
 ## Attack Vectors (with verdicts)
 
-### 1. Statistical / Cryptanalytic (DEMOTED — cannot recover a factory secret)
-- Batch falsified; HMAC/SHA1/CRC probes: 0 matches; no IMEI correlation.
-- Remaining value: constrain generator family (uppercase bias must be
-  reproduced); test new pairs if they arrive. (`tools/stats.py`,
-  `tools/bruteforce.py`)
+### 1. Statistical / Cryptanalytic (CLOSED 2026-11-30 — cannot recover a factory secret)
+- **Fechado, não reabrir.** A validação é um `strcmp` sem keygen, e o valor da chave é
+  arbitrário (bancada + firmware). Ferramentas movidas para `attic/`
+  (`stats.py`, `bruteforce.py`, `gen_61u.py`) com o porquê em `attic/README.md`.
+- Histórico: batch falsified; HMAC/SHA1/CRC probes: 0 matches; no IMEI correlation.
+- Os 10 pares continuam válidos como *corpus* para uma pergunta só: existe colisão de
+  chave entre consoles? (lenda da "chave global"). Não para gerar nada.
 
 ### 2. Reverse Engineering Validation (DONE — verdict recorded)
 - Was at `~0x10bff2f5` (garbage) / `~0x1078c8d0` (other version); real
@@ -184,10 +186,14 @@ AEECLSID_AUXSETTINGS …   → DIAG enable path (far-end anchor for 2.2)
 
 ---
 
-## Phase 3: Cryptanalytic Attack (Week 2-4)
+## Phase 3: Cryptanalytic Attack (Week 2-4) — ⛔ ENCERRADA 2026-11-30
+
+> Toda esta fase assumia geração de chave. Não existe: a validação é um `strcmp` entre
+> duas cópias e o valor é arbitrário (`STATE.md` §5). Fica pelo registro histórico; as
+> ferramentas estão em `attic/`.
 
 ### 3.1 Hypothesis Testing Framework
-`tools/bruteforce.py` — modular test harness:
+`attic/bruteforce.py` (arquivado) — modular test harness:
 ```python
 def test_hypothesis(imei: str, key: str, hypothesis_fn) -> bool:
     return hypothesis_fn(imei) == key
@@ -206,7 +212,7 @@ def test_hypothesis(imei: str, key: str, hypothesis_fn) -> bool:
 | 7 | Custom LFSR/PRNG seeded with IMEI | Qualcomm proprietary | RE validation for clues |
 | 8 | **Key derived from NV item / EFS2 provisioning data** | Modem stores provisioning info in NV/EFS | Check AMSS for NV_IMEI, NV_ESN, provisioning NV items |
 
-### 3.3 Statistical Analysis (`tools/stats.py`)
+### 3.3 Statistical Analysis (`attic/stats.py` — arquivado, trilha encerrada)
 - [ ] Character frequency analysis (per position)
 - [ ] IMEI→Key correlation (bit-level)
 - [ ] Entropy measurement
@@ -269,11 +275,12 @@ Attacker → Binary SMS (WMS PDU) → Zeebo Modem (ARM9/AMSS)
 
 | Milestone | Definition |
 |-----------|------------|
-| **Data Ready** | ≥30 IMEI→Key pairs in CSV, validated format |
-| **Validation RE'd** | Full pseudocode of 61u.key check in `re/notes.md` |
-| **Algorithm Cracked** | `generate_key(imei) == key` for all known pairs |
-| **Tool Built** | `tools/gen_61u.py <imei>` outputs valid key |
-| **SMS Demo** | Binary SMS sent → DIAG enabled on target console |
+| **Validation RE'd** | DONE — `check_61u_key` + `RDM_DEV_MAP` (24 devices) in `re/notes.md` §48c |
+| ~~Algorithm Cracked~~ | VOID — não existe geração: provisionamento de fábrica, valor arbitrário (`STATE.md` §5) |
+| ~~`gen_61u.py` outputs valid key~~ | VOID — arquivado em `attic/` |
+| ~~SMS Demo → DIAG enabled~~ | VOID — a rota de SMS remoto está fechada (HANDOFF, "SMS-remote = closed") |
+| **Data Ready (corpus)** | ≥30 pares IMEI→chave — serve só à pergunta de colisão (lenda da chave global) |
+| **Unlock proven** | uma chave escolhida (ou a chave apagada) abre o DIAG **com a porta fechada** — roteiro em `docs/dia_do_console.md` |
 
 ---
 

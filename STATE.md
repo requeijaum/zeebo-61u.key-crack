@@ -1,0 +1,97 @@
+# STATE — o estado atual do projeto, em uma página
+
+> Este arquivo é **autoritativo**. Se divergir de `re/notes.md`, vale este aqui e a
+> nota está errada. `re/notes.md` é o registro histórico (52 seções, com retratações
+> inline); este é o retrato de hoje, 2026-11-30.
+>
+> Cada afirmação carrega o tipo de evidência:
+> **[I]** instrução (desmontado, endereço citado) · **[S]** string/estrutura (endereço
+> citado) · **[D]** dado de campo (corpus, relato de pessoa, bancada) ·
+> **[H]** hipótese (sem prova; não agir como fato).
+
+## 1. O que o problema realmente é
+
+O console compara dois arquivos de mesmo nome e conteúdo arbitrário:
+
+- `fs:/mcp/61u.key` — cópia interna, na EFS da eNAND **[I `0x108D08A4`]**
+- `fs:/card0/61u.key` — cópia no cartão SD, slot de jogo **[I `0x108D08B4`]**
+
+Igual → `rdm_assign_port(serviço 0, device 6 = USB SER1)` → porta DIAG naquele boot.
+Diferente → `rdm_assign_port(0, device 0 = NULL DEV)` → porta **fechada** **[I §48c]**.
+Interno inutilizável → atribui USB SER1 e retorna (fail-open) **[I §30e]**.
+
+Não existe keygen no firmware, não existe validação de formato, e a chave não é
+derivada de IMEI **[I §28c; D relato de ex-desenvolvedor e de bancada]**.
+
+## 2. Provado, com evidência
+
+| afirmação | evidência |
+|---|---|
+| validação é `strcmp` entre as duas cópias, com `rdm_assign_port` em seguida | [I] `check_61u_key` `0x108D081C`–`0x108D087A`, §2d-i/§48c |
+| fail-open quando a cópia interna não resolve | [I] ramo em `0x108D0826` → `assign(0,6)` |
+| "não bateu" **desatribui** (NULL DEV), não fica inerte | [I] `0x108D0870` + tabela de devices §48c |
+| device 6 = USB SER1 (e a tabela completa de 24 nomes) | [I] `RDM_DEV_MAP` AMSS `0x17567744`, §48c |
+| `+LCTUSBLOCK` **apaga** `/61u.key` e depois grava o argumento | [I] `fs_remove` em `0x10AFF1C2`, identificado via `+DELETEIMSIFILE` §47a |
+| `+LCTUSBDISABLE` termina no mesmo hook de enable do AUXSETTINGS `[+0x54](3,arg,0x7000)` | [I] `0x1033088C` (core_ui.c), §48 |
+| qualquer valor de chave é aceito; o par é o que importa | [D] Pedro (RevSkills, 2026-11-30) + [I] ausência de validação §28c |
+| o `usb.key` de 1.1.1 está morto em 1.1.2 (zero chamadores) | [I] `0x107639DA`, §36g |
+| o console lê 16 caminhos de `card0`, não 3 | [S] §47d |
+
+## 3. Inferido (não é fato)
+
+- **[H]** o transporte do AT é alcançável com a porta DIAG fechada. É a pergunta que
+  decide o projeto. Nada provado; §28f.
+- **[H]** `+LCTUSBLOCK` grava no volume interno (`fs:/mcp`). A partição alvo não foi
+  resolvida estaticamente; §39b.
+- **[H]** o mapa de portas persiste entre boots (§31d) e o hook do `+LCTUSBDISABLE`
+  pode só relê-lo, em vez de habilitar.
+- **[H]** as strings de ACL em `0x102F956D` são política parseada em runtime (vs. log de
+  tabela compilada); `/mcp` não aparece nelas; §48a.
+- **[H]** `0x10AF1534` é checagem de acesso do caminho (nome não resolvido) §48c.
+
+## 4. Relatado por terceiros (dado de campo, não verificado por nós)
+
+- **Tex Pine (2026-11-19):** a 61u.key era "um sistema de serial number… no nível do
+  hardware". **Não** confirmou programa IMEI→key — a thread atribuiu a ele algo que o
+  email não diz (§46g).
+- **Pedro (2026-11-30):** gravou chave arbitrária via RevSkills; o console re-bloqueou
+  e o par com o SD reabriu. Coerente com o ramo NULL DEV (§46h).
+- **Rafael Melo:** desbloqueou trocando a eNAND por adaptador SD — rota de hardware (§46c).
+- **Layo:** sem eNAND o console cai no BREW (§46c).
+- **Lenda não testada:** "chave global" da Qualcomm. Só é testável com colisão de chave
+  no corpus (hoje: 10 pares, 1 duplicata provavelmente erro de transcrição).
+
+## 5. Morto — não reabrir sem evidência nova
+
+- **keygen / geração por IMEI / lote**: provisionamento em fábrica. Ferramentas
+  arquivadas em `attic/`.
+- **`usb.key` em 1.1.2**: zero chamadores (§36g).
+- **"A cópia do SD semeia ou apaga a chave"**: a cópia toca `/mod` e `/mif`; a chave mora
+  em `lctsys`/`mcp` (fonte primária: fórum do O3) e nada no binário inicia a cópia (§45g/§45j).
+- **Marcador `autocopysdcardinfotoenand.dat` como gatilho de boot**: sem referência
+  estática ao path; o que existe é o log `fs:/mcp/lctsys/sdautocopy.log`.
+- **`/mmc1` como "NAND interna"**: não resolvido; não afirmar (§36d).
+- **Rota por rede (ADS / catálogo / SOAP)**: transporte morto (APN extinto), `.sig` por
+  item, TLS com cadeia de CA; §41.
+
+## 6. O gargalo, em uma frase
+
+Falta **um** resultado empírico: existe algum canal que aceite `AT` com a porta DIAG
+fechada? Se sim, `+LCTUSBDISABLE` (ou `+LCTUSBLOCK`) resolve sem chave. Se não, o
+projeto entrega por hardware (kit de clone) e não por software.
+
+Roteiro de bancada: `docs/dia_do_console.md` (6 testes, ordem, predições, o que é
+irreversível).
+
+## 7. Regras do projeto (aprendidas a sangue)
+
+1. **Referência estática ausente não prova não-execução.** Seis ocorrências (§2b, §27,
+   §29a, §30a, §36h, §40f, §48a). Antes de declarar morto: procurar o início de blobs,
+   pools literais, tabelas e veneers.
+2. **Consultar endereço de função nas duas paridades** (`0x…82` e `0x…81`).
+3. **Ferramenta sem caso-ouro não vale negativo.** `python3 tools/tests/golden.py`
+   antes de confiar em qualquer zero (7/7 verde em 2026-11-30). Quatro bugs de ferramenta
+   já geraram quatro conclusões retratadas.
+4. **Toda afirmação nas notas leva tipo de evidência** ([I]/[S]/[D]/[H]).
+5. **Não chamar coisas diferentes pelo mesmo nome**: eNAND ≠ volume `/mcp` ≠ `card0` ≠
+   imagem (§48d).
