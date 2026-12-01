@@ -3966,3 +3966,67 @@ separado. Consequências:
    reboot.**
 3. O ramo de erro do `OEMFS_Test` (§48f) é o que roda quando não há cartão: o console
    ainda passa pela init, testa `fs:/card0/61u.key`, não resolve, e fecha a porta.
+
+# 49. Ferramentas de DIAG (RevSkills / EFS Tool): triagem de 2026-11-30
+
+## 49a. RevSkills 2.04 é **empacotado** — decompilação estática não é viável
+
+`revskills2.04.zip` (7,76 MB, mirror do tripleoxygen) contém um único `setup.exe`
+(NSIS 2.46). Extraído com `7z`, entrega:
+
+- `RevSkills.exe` — 2.563.208 B, PE32 MFC (msvcp100/mfc100), **entropia 7,99** na seção
+  de código, nomes de seção apagados/aleatórios (`izusqmtm`, `ndrbycll`), `.idata` de
+  0x200 B. Zero strings legíveis de `efs`, `diag`, `zeebo` em ASCII **e** em UTF-16.
+  Conclusão: empacotado/criptografado (classe Themida/WinLicense). Análise estática
+  custaria dias e provavelmente esbarra em anti-debug.
+- Configs legíveis: `config/devlist.xml`, `crypto.xml`, `keyemu.xml`, `goldcard.xml`,
+  `partition.xml`, `publickeys.xml`, `sp.xml` e **`nvitems.xml` (241 KB, com itens
+  `NV_BREW_CARRIER_ID_I`, `NV_BREW_PLATFORM_ID_I`, `NV_BREW_BKEY_I`, `NV_BREW_SERVER_I`,
+  `NV_BREW_DOWNLOAD_FLAGS_I`, `NV_BREW_AUTH_POLICY_I` …)**.
+- `RevSkills.chm` (2 MB) extraível com `7z`: documenta funções de nível firmware —
+  *Extract EFS* (EFS2/EFSSuper/CEFS, só na versão Pro), *Rip EFS Partition from Flash*,
+  *Find AKey/SSDA/SSDB*, e busca de referências C++ por nome de arquivo.
+
+## 49b. O oráculo do protocolo é aberto: `qc_diag` do mesmo autor
+
+RevSkills é do bkerler; o `qc_diag.py` dele (repo `bkerler/edl`, **GPLv3**) implementa
+exatamente o cliente de EFS sobre DIAG. Formato do pacote (fato de protocolo):
+
+```
+4B | efsmethod | subcomando | 00 | payload
+    0x13 = padrão   0x3E = alternativo   (o cliente testa qual responde)
+subcomandos: 0 HELLO, 1 QUERY, 2 OPEN, 3 CLOSE, 4 READ, 5 WRITE, 6 SYMLINK,
+             7 READLINK, 8 UNLINK, 9 MKDIR, 10 RMDIR, 11 OPENDIR, 12 READDIR,
+             13 CLOSEDIR, 14 RENAME, 15 STAT, 16 LSTAT, 17 FSTAT, 18 CHMOD,
+             ... PREP_FACT_IMAGE / FACT_IMAGE_START
+erros do servidor: 0x40000001 "inconsistent state" … 0x4000000C "unavailable info"
+```
+
+Ler esse arquivo é legal e barato; **copiar código para o nosso repo o tornaria GPLv3**.
+Regra: usar como referência de protocolo, escrever implementação própria.
+
+## 49c. O lado servidor existe no AMSS do Zeebo — e há um gate de SPC
+
+- Nomes de partição no AMSS (tabela em `foff 0x85FB6`): `0:ALL`, **`0:EFS2APPS`**,
+  `0:MIBIB`, `0:SIM_SECU…`. O EFS que o APPS vê (o `/mcp` da chave) é servido pelo
+  AMSS — coerente com os stubs RPC de FS do APPS (`0x10B96B30` resolve, `0x10B96B98`
+  nametest).
+- Strings de SPC no AMSS: **`SPC CODE:  Verified and valid`**, `MMGSDI: SPC CODE: Not
+  Verified`, `SPCAuthKey`. Ou seja, o caminho de verificação de *Service Programming
+  Code* existe neste build.
+- O wiki da LPC descreve o fluxo do RevSkills para BREW e diz que, quando arquivos saem
+  com 0 byte, "isso se resolve digitando o **SP Code de 16 dígitos e o SPC de 6** na aba
+  CODE". Consequência para nós: **a escrita de EFS pela porta DIAG pode estar atrás do
+  SPC, não só da porta.**
+
+## 49d. Pergunta que isso gera (uma mensagem, não uma semana)
+
+Pedro gravou `61u.key` via RevSkills em 2026-11-30. Se a escrita de EFS exige SPC, ele
+teve de passar por isso. Duas perguntas a ele:
+
+1. O RevSkills pediu **SPC / SP Code** para escrever o arquivo? Qual valor?
+2. A escrita foi em `/mcp/61u.key` ou em outro caminho?
+
+Se a resposta for "não pediu nada", o gate de SPC não se aplica ao Zeebo e a premissa
+"DIAG ⇒ escrita em EFS" ganha evidência [D] forte. Se pediu, o SPC entra na lista de
+alvos — e `000000`/`0000` costuma ser o default de fábrica.
