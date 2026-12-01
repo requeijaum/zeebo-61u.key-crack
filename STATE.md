@@ -44,6 +44,7 @@ derivada de IMEI **[I §28c; D relato de ex-desenvolvedor e de bancada]**.
 | o mapa persiste como arquivo **`RDM_DEV_MAP`** na raiz da EFS do modem (`EFS2` em `0x1780000`), com **14 gerações** no dump 1.1.2 | [D] dirents via `tools/efs2_tree.py`, §53a |
 | o descritor `0x17567728` = `{char* "RDM_DEV_MAP" @+4, u16 handle, u32 fila, 0x18 slots @+0x14}` + tabela dos 24 nomes; quem o lê fala com uma **fila Rex**, não com a EFS | [I] lits em `0x16e06d54/0x16e06dd4/0x16e07188/0x16e078a4`; §53b |
 | **não existe** `61u.key` como arquivo no dump 1.1.2 (só 3 referências de string no APPS) | [D] varredura do dump, §53d |
+| `RDM_DEV_MAP` está **vazio** nesta imagem: dirent existe, mas não há registro `n` (inline) nem registro de inode `0x4D` | [D] §53g; os 35 registros de inode do volume são todos da raiz |
 | `0x10AF1534` = `OEMFS_Test(path)`; devolve status `0x0D` quando não resolve | [I] log `"OEMFS_Test(%s)"` §48f |
 
 ## 3. Inferido (não é fato)
@@ -53,12 +54,13 @@ derivada de IMEI **[I §28c; D relato de ex-desenvolvedor e de bancada]**.
 - **[H]** `+LCTUSBLOCK` grava no volume interno (`fs:/mcp`). A partição alvo não foi
   resolvida estaticamente; §39b.
 - **[H]** o mapa de portas persiste entre boots (§31d) e o hook do `+LCTUSBDISABLE`
-  pode só relê-lo, em vez de habilitar. **Resolvido o "se/onde" (§53):** persiste como
-  arquivo `RDM_DEV_MAP` na raiz da EFS do modem, reescrito 14 vezes no dump; o serviço
+  pode só relê-lo, em vez de habilitar. **Resolvido o "se/onde" (§53/§53g):** persiste
+  como arquivo `RDM_DEV_MAP` na raiz da EFS do modem, e na imagem 1.1.2 ele está
+  **vazio** — existe o dirent, não existe conteúdo nem registro de inode. O serviço
   RDEVMAP da AMSS (`0x30000010`, dispatcher `0x172e2450`, 16 procedimentos) delega ao
   callback `0x31000010` servido pelo APPS, e o cluster rdm local lê o mapa por **fila
-  Rex** — a EFS é de outro task. Falta o **formato** do arquivo (o journal do EFS2
-  impede montar o payload do dump).
+  Rex** — a EFS é de outro task. O problema deixou de ser "qual é o formato" e passou a
+  ser **quem pode gravar na EFS do modem**.
 - **Resolvido:** o blob de ACL de 10 linhas está completo; `mcp` é o `/` (§50b).
 - **[H]** as strings de ACL em `0x102F956D` são política parseada em runtime (vs. log de
   tabela compilada); `/mcp` não aparece nelas; §48a.
