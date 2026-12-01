@@ -4070,3 +4070,39 @@ Consequências:
    `mcp/` intermediário.
 4. A cópia do cartão para a raiz do EFS é a mesma operação que o `check_61u_key` compara:
    interno = `/61u.key` (volume `mcp`), cartão = `/card0/61u.key`.
+
+# 51. Os dois últimos itens estáticos do backlog: o que a estática entregou e o que não
+
+## 51a. Subsistema EFS (19) do DIAG: já está provado por uso, não precisa de estática
+
+Tentei confirmar no binário que o AMSS implementa o handler do subsistema 19, por três
+caminhos — tabela de despacho por subsistema (varredura de tabelas de ponteiros), tabela
+de comandos `{id, handler}` e strings de erro do EFS2. Nenhum convergiu:
+
+- As maiores tabelas de ponteiros de código na AMSS ficam em `0x17569–0x17579` (144, 120,
+  119, 92, 73, 69, 67, 66, 65, 64 entradas). Nas duas de ~64/65 entradas, os índices 19 e
+  20 apontam para o mesmo handler default — não são despacho de subsistema.
+- Não existe tabela `{cmd, handler}` de 8 bytes com comandos crescentes.
+- As strings de erro do EFS2 (`"inconsistent state"`, `"too many open files"`…) são do
+  **cliente**; o servidor devolve só os códigos `0x4000000x`, então a ausência delas na
+  AMSS não prova nada.
+
+Conclusão honesta: **não é preciso provar por estática.** O Pedro usa o RevSkills
+diariamente para listar e gravar arquivos internos — isso *é* o subsistema EFS
+funcionando. O item está fechado por evidência de campo, não por leitura de binário.
+
+## 51b. Subsistema `PortMapSettings` (20): improvável neste build, e desnecessário
+
+A string do APPS `"Port Map Changed, Please Reset the Phone"` (`0x10BE9621`, zero
+referências — é um registro de log morto) diz o essencial: **mudar o mapa é persistido e
+só vale depois de reiniciar**. É a mesma coisa que o `check_61u_key` faz quando chama
+`rdm_assign_port` — persiste um mapa que o boot relê.
+
+E a AMSS **não tem nenhuma string** de "port map"/"portmap" (as únicas ocorrências do
+projeto estão no APPS), o que torna improvável que este build exponha o subsistema 20 do
+DIAG. Mesmo que expusesse, não precisaríamos dele: o mecanismo real é a persistência, e
+essa é a pergunta do A5/A11.
+
+Ou seja: dos dois itens estáticos que eu tinha como "decidem caminho", um já estava
+respondido por campo (19) e o outro é uma variação do A5 (20). **Não há mais item estático
+capaz de decidir o projeto.** O que sobra é Ghidra no `rdevmap` (A5) e bancada.
