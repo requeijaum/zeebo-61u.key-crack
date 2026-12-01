@@ -169,6 +169,13 @@ anyway, so it cannot be broken by the test. Use a throwaway first.
 >
 > **Both remaining blockers are answered by this one command**, and **the
 > static path is exhausted** — see below.
+>
+> **Update 2026-11-30 (§47):** the command is not a plain overwrite — it
+> **removes `/61u.key` first** (`fs_remove` stub `0x10B96BB8`, called at
+> `0x10AFF1C2` when the file exists) and only then writes. So the test does not
+> need to know or own the current key, and a command that fails *after* the
+> removal leaves the console **keyless → fail-open** (§30e). Read the result
+> accordingly: "file absent afterwards" is a *success* signal, not a failure.
 
 **Command:** `AT+LCTUSBLOCK="AAAA"`
 
@@ -227,12 +234,24 @@ the whole image is the Thumb pointer `0x103611EF` at `0x113D0950`: the AT entry
 opens/creates the file or only formats the string. That single answer changes
 what a positive result means.
 
+> **Static step DONE 2026-11-30 (§48).** `0x112A116A` returns a handle used for
+> reads by other callers — it is an FS open wrapper, and `0x40` is its flag
+> argument (create-like, not proven). **But the enable call is not gated by it:**
+> `0x1033088C` runs on both the success and the error branch of the open. So this
+> command's real action is the `[+0x54](3, arg, 0x7000)` call, i.e. the same hook
+> AUXSETTINGS uses to enable the port map — **with no key involved at all**.
+> That makes this the cheapest unlock candidate in the file, ahead of
+> `+LCTUSBLOCK`. Caveat that keeps it a hypothesis: the call may only reload a
+> persisted Port Map (§31d), and reachability is still §28f.
+
 **Readings:**
 
-- **AT answers and `/usb.key` appears on some volume** → keyless route reopens
-  through AT, and it does not depend on which volume `/61u.key` resolves to.
-- **AT answers, no file appears** → `0x112A116A` is logging; the handler's effect
-  is the port-map call alone.
+- **AT answers, and the port map changes (DIAG appears)** → keyless unlock by AT,
+  independent of `61u.key` and of `/usb.key`.
+- **AT answers and `/usb.key` appears on some volume, but nothing changes** → the
+  open works, the hook is a reload/idle no-op; then go to `+LCTUSBLOCK` (test 2).
+- **AT answers, no file appears, no change** → `0x112A116A` is logging on this
+  path and the hook is inert.
 - **No port answers AT** → §28f closes, and the whole AT surface dies as a
   primitive.
 
@@ -382,6 +401,6 @@ data against a stored value) and impractical in practice; not budgeted.
   changes the reading of hardware test 2b.
 - **The `check_61u_key` trigger** (§37a) — static; needs whoever loads the base
   of the `0x108d4e00` region and indexes it.
-- **Keygen** — `tools/gen_61u.py` is an intentional stub that refuses to guess.
-  The secret is factory-side; 10 pairs, batch falsified, no HMAC/SHA1 match
-  (`tools/bruteforce.py`).
+- **Keygen** — FECHADO (não reabrir). O stub e o harness estão em `attic/`
+  (`gen_61u.py`, `bruteforce.py`); o segredo é de fábrica, o valor é arbitrário e
+  a validação é um `strcmp`. Ver `STATE.md` §5 e `attic/README.md`.

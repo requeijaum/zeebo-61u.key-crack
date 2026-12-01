@@ -869,7 +869,7 @@ independently from `1.1.2_APPS.bin`** (capstone, no Ghidra), then compared.
 | That handler writes `/61u.key` | **CONFIRMED** — `adr r0,#0x14c` @ `0x10aff194` → `0x10aff2e4` = `"/61u.key"`; 3 more `adr` in the same function resolve to the same string |
 | `+LCTSN` handler at `0x10AFF360` | **CONFIRMED**, address exact |
 | `+LCTSN=…,5` reads SN, `…,7` reads IMEI | **CONFIRMED** — `cmp r0,#5`→`0x10b96ef4`, `cmp r0,#7`→`0x10b96efc`; response via `adr r1,#0x98` → `0x10aff45c` = `+LCTSN:"%s"` |
-| That handler **removes** `/61u.key` | **REFUTED** — no `fs_remove` call in `+LCTUSBLOCK`; the `fs_remove is called` log string is a shared macro pool used by 3 functions, it does not prove a call |
+| That handler **removes** `/61u.key` | **⛔ RETRACTED 2026-11-30 (§47a): it DOES.** The handler calls the `fs_remove` stub `0x10B96BB8` at `0x10AFF1C2` when the file exists, then writes. This row's original refutation ("shared macro pool, does not prove a call") was wrong because the stub had no name yet; `+DELETEIMSIFILE` (§47a) identifies it. |
 | Provisioning interface, no keygen in the image | **CONFIRMED** (already our settled position, §2/§26) |
 
 Its conclusion matches ours but the *evidence chain* is genuinely new: it is
@@ -3239,7 +3239,10 @@ Medições novas (`find_str_refs --addr`, varredura de palavra no binário intei
   **`fn~0x1035B082`**. Essa função carrega `[r4+0xC]` (um objeto), pega
   `[vtable+8]` e chama `metodo(path_do_cartao, &struct)` — é a chamada de cópia
   passando o caminho do cartão como primeiro argumento.
-- `fn~0x1035B082` (a cópia): **0 chamadores BL, 0 ponteiros de dados** no binário
+- `fn~0x1035B082` (a cópia): **⛔ corrigido em §46i (2026-11-30): tem 1 chamador**,
+  `bl @0x1035DD3E` dentro do stub `0x1035DD36` (que por sua vez não tem nenhuma
+  referência estática). A versão original desta linha dizia "0 chamadores BL, 0
+  ponteiros de dados" no binário
   inteiro. Só é alcançável por `blx` de registrador ou por vtable.
 - `fn~0x1035AC54` (orquestrador, o que loga "Enter CopyBrewAppletsIntoEnand" e
   "CopyBrewSystemIntoEnand finish"): **2 ponteiros** — `0x1035B300` e `0x1035F0D4`.
@@ -3257,3 +3260,571 @@ Consequência para o cartão: nada no binário **inicia** a cópia — nem no bo
 por referência estática. Ou o item é despachado por EM/DIAG (hipótese §45i, ainda
 UNVERIFIED), ou o chamador está fora deste segmento. Em ambos os casos, um cartão
 sozinho não tem como disparar a cópia por si.
+
+## 46. Conversa de grupo 2026-11-30: o que confirma, o que corrige e o que pedir
+
+Thread do grupo "zeebo eterno" em que Moon Sarito repassa as lendas da 61u.key e
+Kaio (RebQuaker) pergunta qual é o problema real. Registro do que é útil, mapeado
+no nosso registro. Nada aqui muda o núcleo estático.
+
+### 46a. A fonte primária já está importada, com dois detalhes que importam
+
+O link postado (`openzeebo.forumeiros.com/t9`, TripleOxygen, fev/2011) é a origem
+de `docs/tripleoxygen_wiki_61u.md`. Dois pontos que valem reter:
+
+- a sequência tem **14 caracteres alnum case-sensitive**;
+- a chave no cartão ativa a porta **até o próximo reboot** — só a remoção da
+  chave interna é permanente (fail-open, §30e). Confere com o código.
+
+O fórum também registra que a cópia automática do cartão **só toca `/mod` e
+`/mif`**, e que "o 61u.key fica fora do alcance, na pasta lctsys". Isso fecha,
+por fonte primária, a ideia de semear/apagar a chave via
+`autocopysdcardinfotoenand.dat` — coerente com §45g/§45j.
+
+### 46b. "61u.key global" (relato de dois funcionários Qualcomm)
+
+Uma chave única só abriria qualquer console se (a) o pool de chaves for pequeno e
+reusado, ou (b) o console estiver em fail-open — e nesse estado ele não precisa de
+chave nenhuma. O relato é, portanto, compatível com consoles de teste cuja chave
+interna foi apagada, não com uma chave-mestra. n=10 com 1 colisão
+(`3ulp223EpFKhDT`, tratada no PLAN.md como possível erro de transcrição) não
+decide entre as duas leituras. Teste barato: colisão de chave no corpus, à medida
+que entrarem pares novos.
+
+### 46c. O que a conversa erra ou simplifica
+
+- **"no boot ele lê a key e um arquivo que formata a eNAND"** (Pedro): o marcador
+  existe, mas §45g/§45j não acharam iniciador estático; a cópia lê
+  `fs:/card0/mod/274755` e loga em `fs:/mcp/lctsys/sdautocopy.log`. Acima: nem o
+  fórum nem o binário sustentam a cópia como vetor da chave.
+- **"meu eu desbloquei sem jtag / subi a imagem e ela sumiu"** (Rafael Melo): o
+  próprio relato descreve depois a troca da eNAND por adaptador SD (soprador). É a
+  rota de hardware, não a da chave. A correção de Pedro está certa.
+- **"sem eNAND cai direto no BREW"** (Layo): é o único "forçar BREW" conhecido, e
+  é **mecânico, não lógico** — a seleção de applet vem de `fs:/lctsys/flixfile.dat`
+  (interno, 737 B CRLF). Cartão SD não participa dessa decisão.
+- **Plano do Moon** (chave → DIAG → editar `flixfile.dat` → BREW): correto no
+  encadeamento, mas depende da porta já aberta, e não substitui o zloader. Com
+  DIAG + RevSkills o acesso é a arquivos; execução de código continua sendo outro
+  passo.
+
+### 46d. O caminho que a conversa não vê: escrever a chave, não gerá-la
+
+Gerar a chave é irrelevante se pudermos **sobrescrevê-la** com um valor conhecido:
+`+LCTUSBLOCK` grava `61u.key` (§28) e o parser AT é registrado incondicionalmente
+no init (§39c). Se o transporte for pré-auth, `AT+LCTUSBLOCK="<14 chars>"` mais o
+mesmo arquivo no cartão faz o strcmp passar sem nunca ler a chave original —
+chave única por console deixa de importar. Bloqueios: partição alvo (§39b) e
+transporte (§28f). É o Tier B #2 do HARDWARE_TODO. O outro caminho, fail-open por
+remoção (Tier B #1), a comunidade já fez por hardware.
+
+### 46e. Pedidos concretos que a thread habilita
+
+1. **Rafael Melo**: qual imagem/cartão foi gravado na "3.1.1" e se ainda existe.
+   Se ela omite ou zera `/lctsys/61u.key`, é o gatilho de fail-open já pronto, sem
+   solda.
+2. **Tex Pine**: nome/plataforma do programa IMEI→key, e se ele **gravava** na
+   eNAND (provisionamento, dentro da EFS em `/mcp`) ou **gerava** do IMEI (keygen).
+   Essa resposta decide se
+   vale continuar procurando algoritmo.
+3. **Funcionários Qualcomm**: uma amostra da "global key" + IMEI do console em que
+   ela funcionou. Sem isso a lenda não é testável.
+
+### 46f. Pedro (19:15): "criei minha própria chave, coloquei dentro do console, e ela travou o console como se fosse a original"
+
+É o dado mais forte da thread inteira, e ele **corrobora o plano do §28d** sem
+depender de nenhuma inferência nossa: o valor interno é arbitrário, o que importa é
+o par interno↔cartão, não a procedência da chave. Estaticamente isso já era
+sabido — `+LCTUSBLOCK` é escrita crua, sem validação nem derivação (§28c:
+`malloc`, `memcpy` do argumento entre aspas, `write`, comparação só com
+`written == resp.len`).
+
+O que falta para o relato valer como prova: **por onde ele escreveu**. Três
+possibilidades com consequências opostas:
+
+| método | consequência |
+|---|---|
+| AT/serial (`AT+LCTUSBLOCK="..."`) | **desbloqueio keyless resolvido** — dispensa JTAG, dispensa ler a chave, dispensa gerador |
+| imagem/eNAND editada offline e regravada | nada novo: exige solda, que já é rota conhecida |
+| app BREW com privilégio | não fecha, porque ele mesmo diz que leitura retorna 0 por aplicação |
+
+O relato de "só pode ser acessada via porta serial" é coerente com o que o binário
+mostra: o único consumidor vivo de `/61u.key` é o handler AT (§28c), que usa RPC de
+FS (`0x10b96b40/70/50`), não a API de arquivos do BREW. Nenhum caminho por app foi
+encontrado até hoje, então o "0 informações" dele é esperado, não anomalia.
+
+Perguntas a fazer (nesta ordem, e a #2 é a que decide):
+1. Como você escreveu a chave — comando AT, diag/RevSkills, imagem editada, JTAG?
+2. Depois de escrever, um cartão com **a mesma chave** abriu a porta de
+   diagnóstico? Se sim, o unlock keyless está provado.
+3. "Travou o console" significa o quê — brickou, passou a exigir a chave, ou só
+   não abriu a porta?
+4. Você conseguiu ler o valor de volta (para saber se persistiu no mesmo lugar que
+   o `check_61u_key` lê)?
+
+### 46g. O email do Tex Pine (19/11/2026, print postado por Moon): o que ele diz de fato
+
+Print do Gmail, `Tiago Tex Pine <tex@texpine.com>`, 19 nov 2026 13:34. Tex foi
+Producer do Zeeboids. Trecho que importa:
+
+> "Se bem me lembro, essa key eu lembro que no fundo no fundo era um sistema de
+> serial number, tipo aqueles de CDs antigos sabe? Só que mais sofisticado e no
+> nível do hardware."
+
+**O que ele NÃO diz** — e a thread está atribuindo a ele: não há nenhuma menção a
+programa IMEI→key, a ferramenta online, nem a chave global. A "confirmação do
+programa" que o Moon atribui ao Tex nessa conversa não está neste email. O email
+descreve a *natureza* da chave, não o processo de provisionamento.
+
+**Leitura técnica.** "Serial number de CD antigo" é o modelo de provisionamento:
+o número é **atribuído e gravado** no produto, e existe uma base do fabricante que
+o associa ao item — não é calculado pelo console. "No nível do hardware" fecha com
+o que já sabemos: não é um arquivo comum do FS visível por aplicação (Pedro: leitura
+por app retorna 0), e o único consumidor vivo do lado de escrita é um handler AT
+(§28c). Isso é coerente com provisionamento em fábrica + base de dados, que é
+exatamente o modelo que os emails de ex-devs em `docs/` sustentam.
+
+**Não contradiz o §2d-i.** O `check_61u_key` continua sendo um `strcmp` entre a
+cópia interna e a do cartão, sem keygen no APPS. "Serial" descreve o que a string
+*é* na fábrica, não o que o console faz com ela: no console ela só funciona como
+segredo compartilhado entre a cópia interna (eNAND, volume `/mcp`) e a do cartão SD
+(`card0`).
+
+**Consequência de estratégia:** mais um voto contra caçar gerador por IMEI, e a
+favor das duas rotas de escrita (fail-open e `+LCTUSBLOCK`, §46d/§46f).
+
+**Segundo item do email:** ele confirma que a tentativa de port era de **Dreamcast**
+e morreu na contagem de polígonos, e considera "qualquer game de PS1/N64 ou
+anterior" viável — responde a pergunta do Shideravan na thread, mas **sem citar o
+título**.
+
+Perguntas para o Tex (ele respondeu uma vez; é a única fonte viva de processo de
+fábrica):
+1. A 61u.key era gravada na eNAND (EFS, volume `/mcp`) por uma estação da linha de
+   montagem, ou havia geração depois? Sempre a mesma para um lote?
+2. A base da Tectoy ligava a chave ao IMEI? Em que sistema (interno da Tectoy, ou
+   algo da Qualcomm/BREW)?
+3. Qual era o jogo de Dreamcast que tentaram portar?
+
+### 46h. Pedro responde o teste decisivo (21:04)
+
+> "Eu tirei a chave original, fiz uma chave qualquer, coloquei pelo revskill e o
+> video game bloqueou a porta diagnostico, voltou a fica bloqueado como original e
+> colocando a mesma chave no SD liberava a porta diag de novo"
+
+Leitura:
+
+- Confirma em hardware o que o §2d-i diz no nível da instrução: o que vale é o
+  **par** interno↔cartão. A string não tem validação de formato nem de procedência
+  — 14 alnum é convenção de fábrica, não checagem.
+- Confirma também que a área é escrevível por ferramenta de DIAG (RevSkills), e
+  que é escrevendo ali que se controla o estado. Isso **pressupõe a porta já
+  aberta** — o experimento dele não é um caminho keyless.
+- Distingue os dois estados de falha, e isso importa: **ausente → fail-open**
+  (§30e, porta aberta e permanente); **presente e diferente → fechada**. O caso
+  dele é o segundo, então não contradiz o fail-open.
+- O que continua faltando é o mesmo de sempre: um caminho de escrita (ou remoção)
+  que funcione com a porta fechada.
+
+### 46i. Auditoria desta sessão — erros meus e lacunas (2026-11-30)
+
+1. ⛔ **§28 está errado: `+LCTUSBLOCK` chama `fs_remove`.** Ver §47. A retratação
+   de §28 ("no fs_remove call in +LCTUSBLOCK") se apoiava em não ter identificado
+   o stub `0x10B96BB8`; com ele identificado, o handler **apaga antes de gravar**.
+2. ⛔ **§45j está errado: a rotina de cópia tem chamador.** `bl @0x1035DD3E`
+   (dentro do stub `0x1035DD36`) tem `0x1035B082` como alvo. **O `refs.py` funciona
+   e acha esse hit** — rodado em `0x1035B082` devolve `1 hit`. Rodado em
+   `0x1035B081` (bit Thumb ligado) devolve `0`. A frase "0 chamadores BL" do §45j é
+   consistente com ter consultado a forma ímpar: **consultar alvo de função sempre
+   nas duas paridades**. O stub chamador, por sua vez, não tem referência estática
+   (varredura de LE32 em toda a imagem: único ponteiro da faixa `0x1035DD20-0x1035DD50`
+   é `0x1035E134 → 0x1035DD4B`, o stub vizinho). Então a conclusão "não se inicia
+   sozinha" sobrevive; a frase não.
+3. **Meu §46c herdou o erro (1)**: escrevi "nada no binário inicia a cópia". Correto:
+   existe um chamador, num stub que ninguém referencia.
+4. **Meu §46f exagerou**: "o único consumidor vivo de `/61u.key` é o handler AT".
+   O handler AT é o único **escritor**; o **leitor** é `check_61u_key`.
+5. **Lacuna: o inventário de `card0` nunca foi feito.** São **16 caminhos
+   nomeados** com referência viva no APPS (varredura completa em §47d), não "os 3
+   arquivos" que a thread repete. A maioria é de mídia/teste de fábrica, mas a
+   afirmação está errada como inventário.
+6. **Ambiguidade em aberto:** a "versão 3.1.1" do Rafael Melo não foi resolvida
+   (§46e) — pode ser BREW, pode ser firmware, pode ser o nome do cartão que ele
+   gravou.
+7. **Contradição interna da thread, não resolvida:** Pedro diz "pode só excluir a
+   key também... desbloqueio por software" e, na mesma conversa, "não dá pra
+   acessar via aplicação". As duas coisas só se reconciliam se o "por software"
+   dele for por DIAG/RevSkills. Vale perguntar antes de citar.
+
+## 47. `+LCTUSBLOCK` apaga `/61u.key` antes de gravar — `fs_remove` identificado (2026-11-30)
+
+Retratação da retratação: §28 dizia que `+LCTUSBLOCK` **não** remove a chave, com
+base em não haver `fs_remove` no handler. Não havia porque o stub estava sem nome.
+
+### 47a. Como o stub de remoção foi identificado
+
+A tabela AT (`0x113D08D4–0x113D0A00`) tem 15 comandos. Um só é de remoção, e o
+nome diz o que faz: **`+DELETEIMSIFILE`** (entrada `0x113D0900`, handler
+`0x10AFEE54`). O handler inteiro:
+
+```
+0x10AFEE5A  [r2+8] == 1                    ; 1 argumento
+0x10AFEE60  [r2+0x40] <= 1                 ; senão "não suportado" → 4
+0x10AFEE86  adr r0, "lctsys/imsi.dat"      ; 0x10AFEF2C — caminho FIXO
+0x10AFEE8A  blx 0x10B96B98                 ; fs nametest(path, 1, 0, &st)
+0x10AFEE96  se st[0]==0 && st[1]!=0 →
+0x10AFEEB6    blx 0x10B96BB8               ; ← a remoção
+0x10AFEEBA  st[0]==0 → return 0, senão return 4
+```
+
+Não há `open`, `write` nem `close` em nenhum ponto dessa função. Um comando
+chamado DELETE, que não abre nem grava, só pode estar removendo:
+**`0x10B96BB8` = `fs_remove`**. Censo do stub: **11 hits**, que se decompõem em
+**8 call sites em handlers `dsatparm`** — `0x10AF0CA8`, `0x10AF0CC4`, `0x10AFEDAE`,
+`0x10AFEEB6`, `0x10AFF044`, `0x10AFF1C2`, `0x10AFF41A`, `0x10AFF424` —, **2 call
+sites num outro subsistema** (`0x10CCC24E`, `0x10CCC384`, que montam caminho com
+`0x10D81B28` antes de remover) e **1 falso positivo**: `0x10B97176` é um veneer PLT
+(`ldr pc,[pc,#-4]`), não um chamador — `audit_refs.py` decodifica o veneer ARM como
+branch Thumb. Ver §47e.
+
+### 47b. O que `+LCTUSBLOCK` faz de fato
+
+```
+0x10AFF190  blx 0x10B96B98        ; fs nametest("/61u.key")   path @0x10AFF2E4
+0x10AFF19E  ldrb st[0x10]; ldrb st[0x11]
+            st[0]==0 && st[1]!=0  → log id 0x961 → blx fs_remove(path) @0x10AFF1C2
+            senão                 → log id 0x966 → pula a remoção
+0x10AFF1DA  ... segs/malloc/open/write com o argumento do AT
+```
+
+Ou seja: **apaga e depois grava**. A frase de §28 ("no fs_remove call in
+`+LCTUSBLOCK`") está retratada; a inferência de §28d (escrita crua, valor
+controlável) segue de pé, com um passo a mais.
+
+### 47c. O que isso muda
+
+1. Não é "escrita por cima": é **substituição**. Quem manda o comando não precisa
+   saber nem possuir a chave atual — o valor antigo é destruído antes.
+2. Se o `open`/`write` falhar **depois** da remoção, o console fica **sem chave**,
+   que é exatamente o fail-open do §30e. Um comando AT malformado pode, em tese,
+   ser o próprio desbloqueio. Isso torna o Tier B #2 mais informativo e não só mais
+   fácil: a predição "se falhar no meio, fica fail-open" é testável.
+3. Não muda o bloqueio: partição alvo (§39b) e transporte (§28f) continuam sem
+   prova. Nada aqui mostra alcançabilidade com a porta fechada.
+4. Risco novo de bancada: em console que já esteja fail-open, o comando é inócuo;
+   em console travado, se o AT responder, o efeito colateral é perder a chave —
+   que é o objetivo, mas convém saber antes de digitar.
+
+### 47d. Inventário de `card0` — 16 caminhos nomeados, não 3
+
+Varredura completa (`find_str_refs` por string, 1.1.2 APPS) sobre 25 strings
+distintas que contêm `card0`: **16 caminhos concretos**, mais a raiz de montagem
+(`fs:/card0`, `fs:/card0/`) e duas linhas de log (§36g). Contagem de referências,
+não prova de leitura em boot.
+
+| caminho | adr | lit | dat | leitura |
+|---|---|---|---|---|
+| `fs:/card0/61u.key` | 3 | – | – | validação (§2d-i) |
+| `fs:/card0/lctsys` | 1 | 1 | 1 | raiz lctsys do cartão (§39b) |
+| `fs:/card0/mif`, `fs:/card0/mod` | 2/1 | 1/1 | 1/1 | alvos da cópia (§45i) |
+| `fs:/card0/mod/274755` | 1 | – | – | origem da cópia (§45j) |
+| `fs:/card0/longcheerzeebo/autocopysdcardinfotoenand.dat` | 1 | – | – | marcador (§40f/§45g) |
+| `fs:/card0/img` (+`/img/`) | 6 | 3 | 4 | mídia |
+| `fs:/card0/media` | 5 | 27 | 18 | mídia |
+| `fs:/card0/MISC` | 5 | 11 | 5 | mídia |
+| `fs:/card0/DCIM` | 1 | 3 | 1 | câmera |
+| `fs:/card0/raw`, `fs:/card0/ycbcr` (+`/`) | 3/3 | – | 1/1 | pipeline de imagem |
+| `fs:/card0/videophone` | 2 | 2 | 1 | vídeo/PoC |
+| `fs:/card0/media/tmpaud.qcp` | 1 | 4 | 4 | áudio QCELP temporário |
+| `fs:/card0/nandspeed.txt` | 3 | – | – | **teste de fábrica** (`fn~0x10356AC4`) |
+| `fs:/card0/sdtestfile.txt` | 4 | 1 | 1 | **teste de fábrica** de SD |
+| `"we found the usb.key in card0"`, `"cannot find card0 usb.key "` | – | – | 1 | logs do §36g |
+
+Consequência: a afirmação repetida na thread ("ele lê apenas 3 arquivos") é
+falsa como inventário. Os dois de teste (`nandspeed.txt`, `sdtestfile.txt`) e o
+`tmpaud.qcp` nunca tinham aparecido no nosso registro e são candidatos naturais a
+"coisa que o console faz com o cartão sem precisar da porta aberta" — execução
+não medida.
+
+### 47e. Segunda auditoria (mesma data) — o que estava impreciso e o que foi confirmado
+
+**Confirmado por desmontagem** (o que faltava para o §47b não ser leitura de
+pseudocódigo):
+
+```
+0x10AFF190  blx 0x10B96B98              ; fs nametest("/61u.key")
+0x10AFF19E  st[0]==0 && st[1]!=0 → remover
+0x10AFF1C2    blx 0x10B96BB8            ; fs_remove("/61u.key")
+0x10AFF1F0  blx 0x10B96B40              ; fs open("/61u.key", 0, …)
+0x10AFF1F6  se st[0x10]!=0 → 0x10AFF25E ; erro → return 4, arquivo já apagado
+0x10AFF218  … blx 0x10B965A8 (strlen) → write
+```
+
+A ordem remoção→open é literal, então a consequência do §47c #2 (falha de open
+depois do delete = console sem chave = fail-open) segue o fluxo real, não uma
+suposição.
+
+**Imprecisões minhas, corrigidas:**
+
+1. §47a dizia "11 chamadas, todas no cluster `dsatparm`". Errado: 8 são handlers
+   `dsatparm`, 2 são de outro subsistema (`0x10CCC24E`, `0x10CCC384`) e 1 é
+   **falso positivo** — `0x10B97176` é um veneer PLT (`04 f0 1f e5` =
+   `ldr pc,[pc,#-4]`), que o `audit_refs.py` decodifica como branch Thumb.
+   **Regra nova:** hit "thumb" dentro de tabela de veneers não é chamador; conferir
+   com `dis.py` antes de contar.
+2. §47d dizia "18 caminhos". São **16 nomeados**, mais a raiz de montagem e os dois
+   logs do §36g.
+3. §46i item 2 culpava o `refs.py` por não ver `bl`. Ele vê: `0x1035B082` → 1 hit.
+   A forma ímpar (`0x1035B081`) → 0 hits. A lição é de **paridade de consulta**, não
+   de ferramenta.
+
+**Nuance que faltava no §46g:** "o único escritor é o handler AT" vale para código
+*da imagem*. O serviço de FS do DIAG (o que o RevSkills usa — caso do Pedro) é um
+segundo escritor que não passa por AT nenhum. Isso não abre nada com a porta
+fechada, mas a frase precisa desse escopo.
+
+**Achado estrutural novo:** a tabela de stubs em `0x1035DD20-0x1035DD50` tem um
+descritor vizinho em `0x1035E130`:
+
+```
+1035E130  01015952 1035DD4B 1035940B 114500EC 000050C9 114500FA 000050C8
+```
+
+precedido do texto UTF-16 "Format Enand" em `0x1035E110`. O ponteiro é para o stub
+**vizinho** (`0x1035DD4B` → `0x1035DD4A`), não para o nosso (`0x1035DD36`). Ou seja:
+o conjunto é o **conjunto de comandos do módulo de cópia/EMApplet** (formatar eNAND,
+apagar `/mod`, criar dirs, copiar system, copiar applets), e o único item com
+referência estática é o de formatar. O de copiar applets continua sem referência —
+consistente com §45i (despacho por tabela/comando) e não com "código morto".
+
+**Continua incerto (declarado):** que `st[0]==0 && st[1]!=0` signifique "existe" é
+inferência pelo handler irmão `+DELETEIMSIFILE`; o struct de status do nametest não
+foi resolvido campo a campo.
+
+## 48. `+LCTUSBDISABLE` não é sobre a chave — ele chama o caminho de *enable* da porta (2026-11-30)
+
+O §40b deixou duas perguntas: (a) o handler `0x103611EE` abre ou só formata
+`/usb.key`? (b) o que ele faz no fim? Desmontado inteiro, ele é curto:
+
+```
+103611F4  log
+10361200  [token+8] == 1            ; campo de token (mesmo campo que o +LCTUSBLOCK
+                                    ; compara com 0xb) — NÃO é contagem de argumentos
+10361206  movs r1,#0x40
+10361208  adr  r0,"/usb.key"      ; 0x103612CC
+1036120A  blx  0x112A116A         ; wrapper de FS -> devolve handle (>=0) ou erro
+10361220  blx  0x10AF9C62         ; (só no sucesso) despacho de lista
+10361224  bl   0x1033088C         ; SEMPRE — parte de core_ui.c
+```
+
+E o fim de `0x1033088C` (que referencia `..\..\apps\core\core_ui.c` e
+`*dbgprintf-%d* %s:%d`) é:
+
+```
+103308B4  ldr r0,[r0]
+103308B6  movs r1,#3
+103308C0  movs r3,#7 ; lsls r3,#3+9   -> 0x7000
+103308C4  blx  [r0+0x54]
+```
+
+Ou seja: `[+0x54](3, arg, 0x7000)` — **exatamente a chamada que o §2d-i identifica
+como o enable da porta via AUXSETTINGS**. O comando AT termina fazendo o mesmo
+call que o "Port Map > Diag".
+
+Consequências:
+
+1. `+LCTUSBDISABLE` **não depende de chave nenhuma** e não escreve em `61u.key`.
+   Se o AT estiver alcançável, ele é candidato a unlock *direto* — mais simples
+   que o `+LCTUSBLOCK` (que exige o par com o cartão). A ressalva é honesta: o
+   call pode apenas **reler um Port Map persistido** (§31d) em vez de habilitar;
+   e nada aqui prova que ele rode com a porta fechada (§28f).
+2. O `/usb.key` aberto com flag `0x40` é pré-requisito de **nada**: a chamada de
+   enable acontece nos dois ramos (sucesso e erro do open). Então a hipótese
+   "usb.key 1.1.1" continua morta (§36g) e o arquivo é efeito colateral.
+3. Flag `0x40` em `0x112A116A` não foi resolvida (vários chamadores passam `0` e
+   leem do handle; `0x40` é compatível com create/O_CREAT do BREW, mas isso é
+   inferência). O que está provado é que ela não gateia o enable.
+
+### 48a. Achado paralelo: existe uma ACL de volumes no APPS
+
+Em `0x102F956D` há um blob textual com uma entrada por volume:
+
+```
+0x00000000 = r  /    :/
+0x00000000 = r  /  r :/mif
+0x00000000 = r  /    :/mod
+0x00000000 = r  /  r :/sys
+0x00000000 =    /    :/sys/priv
+0x00000000 =    /    ;0x00000020 = rw / rw :/sys/download
+0x00000000 = r  /  r ;0x00000040 =  - / +w :/shared
+0x00000100 = r  / rw :/ringers
+0x00000200 = r  / rw :/address
+0x0101414E = r  / rw :/card0
+```
+
+É consumido por código que se identifica como `FSACL.c` (a string `FSACL.c:366`
+está no pool literal da função `0x112EF9E0`, que recebe a linha `:/` e um buffer).
+**Detalhe de referência que faltava:** a linha do `/card0` (`0x102F956D`) tem **0
+referências próprias** — ela é a *última* linha de um blob contíguo que começa em
+`0x102F9438` (a linha `:/`), e é esse início que tem 2 referências (`lit` em
+`fn~0x112EF9E0` + um ponteiro de tabela). Contiguidade verificada: do início do
+blob até `:/card0` só existem as 10 linhas, terminadas em NUL. Mesma lição do
+§2b/§40f: procurar linha a linha num blob só encontra o início.
+
+Duas leituras possíveis, e não decidi entre elas: (a) é uma tabela de política
+parseada em runtime, ou (b) é o texto de log que descreve uma tabela compilada.
+Nos dois casos o dado é o mesmo: **`/card0` tem `r / rw` e flags `0x0101414E`;
+`/mcp` não aparece na lista.**
+
+Isso dá uma explicação candidata para o "app com privilégio de sistema não lê a
+chave" do Pedro (§46f): a leitura passa por uma camada de ACL por volume, e a
+raiz onde a chave mora não está na lista pública. Não é prova — é a primeira pista
+estrutural para aquele sintoma.
+
+Blob irmão em `0x102F1090` (mesma família, sem a linha `/sys/priv`), consumido por
+`0x105E0114` — provavelmente a variante de outra revisão de firmware.
+
+### 48b. Censo de `rdm_assign_port` por (serviço, dispositivo) — a lista de trabalho do §37b
+
+Era o "22-site census" prometido e nunca tabulado. O stub é `0x103693E8`; ele é
+alcançado por dois veneers (`0x1079E4A0`, `0x11130230`) e tem 2 chamadas diretas.
+Extraindo `r0`/`r1` de cada call site do veneer `0x1079E4A0` (23 hits):
+
+| site | função | serviço (r0) | dispositivo (r1) |
+|---|---|---|---|
+| `0x10763B32` | `fn~0x107639DA` (**o `usb.key` morto**, §36g) | 0 | **6** |
+| `0x10763B3C` | `fn~0x107639DA` | 1 | 4 |
+| `0x108D07BE`, `0x108D07EA` | `fn~0x108D07A0` (clone) | 1 | 4 |
+| `0x108D0816` | `fn~0x108D07A0` | 1 | 0 |
+| `0x108D082E` | `check_61u_key` (§2d-i) | 0 | **6** |
+| `0x108D086A`, `0x108D0876` | `check_61u_key` | 0 | 6 / 0 |
+| `0x108D59B6` | `fn~0x108D573C` | 0 | (var) |
+| `0x108D5AEE` | `fn~0x108D5AC6` | 1 | 3 |
+| `0x108D5C9E` | `fn~0x108D5B10` | 0 | `[r4+0x14]` |
+| `0x108DA2C0` | `fn~0x108DA22E` | 0 | 0 |
+| `0x108DA2F8` | `fn~0x108DA22E` | 5 | 0 |
+| `0x108DA322` | `fn~0x108DA22E` | 4 | 5 |
+| `0x108DA35A`, `0x108DA38C`, `0x108DA3BE` | `fn~0x108DA22E` | 1 / 0 / 5 | (var) |
+| `0x108DC372` | `fn~0x108DC350` | 4 | 0 |
+| `0x108DC4C8` | `fn~0x108DC414` | 1 | 0 |
+| `0x108DC4DC`, `0x108DC4E6`, `0x108DC4F0` | `fn~0x108DC414` | `[r4+0xC]` | 8 / 2 / 2 |
+
+Leituras:
+
+1. **`(serviço 0, dispositivo 6)` aparece em três lugares**: `check_61u_key`, o
+   `fn~0x107639DA` que é inalcançável (§36g) e um ramo de `check_61u_key` que
+   devolve 0. Ou seja, a "porta de diagnóstico" tem uma única atribuição útil, e
+   ela é exatamente a que a chave gateia.
+2. **`fn~0x108DA22E` é o aplicador de mapa de portas** (recebe objeto, testa
+   `arg1==0`, e então emite a sequência `(0,0)`, `(5,0)`, `(4,5)`, …). É o
+   candidato a ser o que o AUXSETTINGS chama; se for, o §48 (o call do
+   `+LCTUSBDISABLE`) cai aqui.
+3. **Pendente declarado:** o censo do segundo veneer `0x11130230` estourou o
+   timeout da ferramenta e não foi feito — pode haver sites fora do cluster
+   `0x108D`.
+
+Correção de escopo: `rdm_assign_port` só **atribui**. Nada nesta tabela diz que a
+atribuição persiste entre boots; o "mapa persiste" do §31d continua hipótese.
+
+### 48c. `RDM_DEV_MAP` completa — 24 nomes, e o ramo de "não bateu" é `NULL DEV`
+
+O §40a parou em "device 6 = USB SER1" porque só achou esse nome. A tabela inteira
+está na AMSS em `0x17567744` (foff `0x11C0744`), 24 ponteiros para uma tabela de
+nomes na região `0x143BC00`:
+
+| # | nome | # | nome |
+|---|---|---|---|
+| 0 | **NULL DEV** | 12 | USB NET WWAN |
+| 1 | UART1 | 13 | APPS uP DATA |
+| 2 | UART2 | 14 | APPS uP DATA1 |
+| 3 | UART3 | 15 | APPS uP DATA2 |
+| 4 | USB MDM | 16 | APPS uP DATA3 |
+| 5 | USB MMC | 17 | APPS uP DATA4 |
+| 6 | **USB SER1** | 18 | APPS DATA11 |
+| 7 | BT NA | 19 | 3RD PARTY OS |
+| 8 | SMEM DS | 20 | APPS NMEA |
+| 9 | LSM CSD | 21 | BREW EX DATA |
+| 10 | USB SER2 | 22 | BREW EX NOTI |
+| 11 | BT SPP | 23 | MAXDEV |
+
+Confirmações e correções:
+
+1. **`6 = USB SER1` confirmado por outro caminho** (ponteiro `0x143BC27` → string
+   `"USB SER1"`, única ocorrência na imagem). §40a estava certo.
+2. **`4 = USB MDM`**, o dispositivo do quase-clone `fn~0x108D07A0` — coerente.
+3. **`0 = NULL DEV`.** Isso resolve uma ambiguidade do §48b: o ramo de "chave
+   diferente" do `check_61u_key` não fica inerte — ele chama
+   `rdm_assign_port(serviço 0, NULL DEV)`, isto é, **desatribui a porta**. É a
+   explicação em instrução do que o Pedro viu em bancada (§46h): gravar uma chave
+   diferente re-bloqueia, porque o boot seguinte atribui NULL DEV ao serviço 0.
+4. `5 = USB MMC` e `12 = USB NET WWAN` são outros transportes USB nomeados na
+   mesma tabela — candidatos para o transporte do AT (§28f) que ninguém tinha
+   listado.
+
+Estrutura do `check_61u_key` (`0x108D081C`–`0x108D087A`, corpo curto: os helpers
+fazem o trabalho), agora com os branches:
+
+```
+108D081E  adr "fs:/mcp/61u.key"  (0x108D08A4) → bl 0x10AF1534
+108D0826  se != 0 → assign(0, 6) e RETORNA        ← fail-open do interno
+108D0834  adr "fs:/card0/61u.key" (0x108D08B4) → bl 0x10AF1534
+108D083C  se != 0 → NULL DEV                       ← cartão ausente fecha
+108D083E  adr mcp   → bl 0x108D06EE   ; lê interno  → [r4+4]   (§2d-i)
+108D0848  adr card0 → bl 0x108D06EE   ; lê cartão   → [r4+8]   (§2d-i)
+108D085E  blx 0x109834C8              ; compara os dois buffers
+108D0864  bne → 108D0870              ; diferente
+108D0866  assign(0, 6)  e retorna     ; igual → porta aberta
+108D0870  assign(0, NULL DEV)         ; diferente → porta fechada
+```
+
+**Não identificado:** `0x10AF1534`, chamado duas vezes com o caminho e testado
+contra zero — descrevo como "checagem de acesso/abertura do caminho", mas o nome
+real não foi resolvido.
+
+Isto é a tabela de **dispositivos** (`arg2`). Os nomes dos **serviços** (`r0` = 0,
+1, 4, 5) continuam sem tabela encontrada — a frase "no name table found" do §40a e
+do HANDOFF se refere a eles e segue válida.
+
+Nuance que corrige a leitura do HANDOFF ("both files must be present"): presença
+dos dois é necessária para o *match*, mas os modos de falha são **opostos** —
+interno inutilizável ⇒ abre; cartão inutilizável ⇒ fecha. Um cartão com chave
+errada não apenas "não abre": ele **fecha ativamente**.
+
+**Caveat de ferramenta:** para a AMSS, o mapa de segmentos que o
+`find_str_refs.py` imprime dá base `0xAA4000` para a região dos nomes, mas os
+ponteiros da tabela só fecham com base `0xA9C000` (diferença de `0x8000`). Os
+nomes são auto-consistentes (cada ponteiro cai no início exato de uma string), então
+a tabela acima vale; o mapa impresso para essa região **não** vale. Anotar antes de
+confiar em qualquer outro endereço dessa faixa.
+
+### 48d. Terminologia: eNAND, volume, card0 e imagem são quatro coisas
+
+Correção de vocabulário que vinha solta nos §§46–48 ("NAND" usado como sinônimo de
+tudo). São objetos distintos, e confundi-los muda o que um teste significa:
+
+| objeto | o que é | onde aparece no nosso material |
+|---|---|---|
+| **eNAND** | o chip BGA soldado na placa — o armazenamento interno físico. É o "enand" da comunidade (o que o Layo e o Rafael Melo tiram com soprador) | a chave mora **dentro** dele, não "na NAND" em geral |
+| **volume `/mcp`** | a EFS montada sobre a eNAND; é a raiz onde vive `fs:/mcp/61u.key` (confirmado no literal `0x108D08A4`) | `+LCTUSBLOCK` escreve aqui (partição alvo ainda não resolvida, §39b) |
+| **`card0`** | o cartão SD do slot de jogos, FAT32 | é a outra ponta do strcmp: `fs:/card0/61u.key` (`0x108D08B4`) |
+| **imagem** | dump de partição: `firmware/1.1.2_APPS.bin`, `1.1.2_AMSS.bin`, `part_EFS2APPS.bin` | é código/EFS serializado em arquivo, não o chip nem o volume ao vivo |
+
+Três consequências práticas:
+
+1. **"gravar na NAND" é ambíguo e deve ser evitado.** Gravar `61u.key` é uma
+   operação de *arquivo na EFS* (volume `/mcp`); o JNE-crack do §18 é uma escrita
+   *crua de código* no offset `0x80c864` da partição APPS. São caminhos e riscos
+   diferentes, e o teste que valida um não valida o outro.
+2. **Adaptador SD no lugar da eNAND não é o cartão de jogo.** Quando o chip é
+   substituído, o cartão passa a *ser* o armazenamento interno — o que se grava nele
+   é a EFS interna (incluindo `/mcp`), não `card0`. É por isso que a "imagem" que o
+   Rafael Melo subiu "fez a chave sumir": a imagem dele simplesmente não continha
+   `/mcp/61u.key`, e a ausência dessa cópia é o fail-open do §30e. `card0` continua
+   sendo o outro slot.
+3. **A regra antiga continua valendo** (§36d): não chamar `/mmc1` de "NAND interna".
+   `/mmc1` aparece ao lado de `usb1`/`ftl1` numa enumeração de dispositivos e ainda
+   não foi resolvido como NAND, SD ou hotplug genérico.
+
+Na thread do grupo, "cartão" é usado para os dois slots — quando alguém disser
+"coloquei a chave no cartão", perguntar **qual**: o de jogo (`card0`, o que o
+strcmp lê) ou o adaptador no lugar da eNAND.
