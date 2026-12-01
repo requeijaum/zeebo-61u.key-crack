@@ -11,19 +11,19 @@ Ordem dentro de cada bloco é a de execução, não a de importância.
 
 | item | esforço | destrava |
 |---|---|---|
-| A1 | **Commitar o que está no working tree** em blocos legíveis (testes / docs / arquivamento / correções) | 10 min | nada técnico, mas hoje são 9 arquivos e 6 novos sem histórico — risco de perda |
-| A2 | Fechar o censo do **segundo veneer `0x11130230`** (o `audit_refs` estourou timeout) | 30 min | completa a tabela de (serviço, dispositivo) do §48b; pode revelar site fora de `0x108D` |
-| A3 | Nomear **`0x10AF1534`** (chamado 2× no `check_61u_key` com o caminho, testado contra zero) | 1 h | fecha a única peça sem nome do núcleo; diz se é "existe?" ou "pode abrir?" |
+| A1 | ~~Commitar o working tree~~ — **FEITO** em 3 commits (`beaabcf`, `0374794`, `e73b75a`) | 10 min | histórico limpo |
+| A2 | ~~Censo do segundo veneer~~ — **FEITO** (§48g): 5 sites, total 30; um deles atribui UART1 | 30 min | mapa configurável em runtime confirmado |
+| A3 | ~~Nomear `0x10AF1534`~~ — **FEITO** (§48f): é **`OEMFS_Test`**; st[4]=status, st[5]=existe | 1 h | fail-open explicado com nome e código de erro (`0x0D`) |
 | A4 | Achar a **tabela de nomes de serviço** (`r0` = 0, 1, 4, 5) na AMSS, análoga à `RDM_DEV_MAP` | 1–2 h | interpreta os `rdm_assign_port` de `0x108D5AEE`/`0x108DA22E`; hoje só sabemos o que `6` faz |
 | A5 | **Arquivo EFS que persiste o mapa de portas** — o módulo `rdevmap.c` tem as strings `can't create efs file, %d` (`0x143bd88`) e `can't update mapping, %d` (`0x143bda2`) | 2–4 h | **alto valor**: se o mapa é um arquivo, controlá-lo dispensa a chave. Liga ao §31d, que está como hipótese |
 | A6 | Mapear os **16 caminhos de `card0`** para a função que usa cada um (§47d) | 2 h | responde de vez "o que o console faz com o cartão", e o que é teste de fábrica |
-| A7 | Dois casos-ouro novos na suíte: (a) `0x10B97176` é veneer, não chamador; (b) contiguidade do blob de ACL | 30 min | codifica duas armadilhas que já custaram retratação |
+| A7 | ~~Casos-ouro novos~~ — **FEITO** (parcial): contiguidade do blob de ACL virou caso `data/acl-blob-contiguous`; falta o caso do veneer | 30 min | armadilha do blob codificada |
 
 ## A. To-dos (dias)
 
 | item | esforço | destrava |
 |---|---|---|
-| A8 | **Transporte do ATCOP** (§28f): quem alimenta o parser de AT — procurar o dispatch, o port config e o init do DS | 2–4 dias | **é o item que decide o projeto**. Se resolver, o teste de bancada vira confirmação; se não, o projeto vira entrega por hardware |
+| A8 | **Transporte do ATCOP** — **NÃO É ESTÁTICO** (§48h): tabela sem referência direta, log de registro morto, mapa configurável em runtime. Reclassificado como teste de bancada (B3) | — | deixou de ser item de análise |
 | A9 | **Trigger do `check_61u_key`** (§37a): quem carrega a base da região `0x108D4E00` e a indexa | 1–2 dias | diz se o check roda no boot por vtable ou se é código pendurado |
 | A10 | **FSACL** (§48a): resolver se o blob é política parseada em runtime e se `/mcp` está fora dela | 1 dia | explica o "app com privilégio não lê" do Pedro e diz se existe caminho por aplicação |
 | A11 | **Persistência do mapa** (se A5 confirmar): formato, onde grava, se o boot relê | 2 dias | fecha §31d e pode virar a rota keyless "de configuração" |
