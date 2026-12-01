@@ -50,7 +50,7 @@ zeebo-61u.key-crack/
 │   ├── ghidra_scripts/          scripts headless
 │   └── strings_61u_*.txt        strings filtradas
 ├── tools/
-│   ├── tests/golden.py   ★ suíte de regressão (8 casos rápidos + 1 lento)
+│   ├── tests/golden.py   ★ suíte de regressão (9 casos rápidos + 1 lento)
 │   ├── refs.py           chamadores de uma função (prova alcançabilidade)
 │   ├── find_str_refs.py  referências a string/endereço (ADR, lit, movw/movt, PLT)
 │   ├── audit_refs.py     varredura exaustiva (fecha negativo; ~2 min por alvo)
@@ -76,7 +76,7 @@ zeebo-61u.key-crack/
 
 ```bash
 # ★ a suíte é o que impede um negativo falso de virar conclusão
-python3 tools/tests/golden.py            # 8 casos rápidos, ~5 min
+python3 tools/tests/golden.py            # 9 casos rápidos, ~5 min
 python3 tools/tests/golden.py --slow     # + censo do fs_remove, ~7 min
 
 # quem chama uma função? (0 hits = inalcançável, ex.: o usb.key de 1.1.2)

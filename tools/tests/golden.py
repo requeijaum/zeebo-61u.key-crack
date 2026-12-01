@@ -48,6 +48,14 @@ CASES = [
         "Teste 7: the probe must diff two captures and name the changed device (§53)",
     ),
     (
+        "data/rdm-svc-map-16-procs",
+        "internal:rdm_svc_map",
+        [],
+        0,
+        [],
+        "§52: RDEVMAP dispatcher keeps 16 procedures and default 0x172e2500",
+    ),
+    (
         "refs/check_61u_key-has-one-caller",
         "refs.py",
         [IMAGE, "0x108D081C"],
@@ -192,12 +200,38 @@ def check_rdm_map_probe():
     return problems
 
 
+def check_rdm_svc_map():
+    """The RDEVMAP dispatcher decode must stay at 16 procedures and one default.
+
+    notes §52: dispatcher 0x172e2450 has a 16-entry byte table at 0x172e2470 and
+    falls through to 0x172e2500. The tool once printed "0 procedures" because of
+    two bugs (raw Thumb ADR immediate, wrong cmp for nprocs) -- this pins the fix.
+    """
+    problems = []
+    proc = subprocess.run(
+        [sys.executable, str(ROOT / "tools" / "rdm_svc_map.py"),
+         "--img=firmware/1.1.2_AMSS.bin"],
+        cwd=ROOT, capture_output=True, text=True,
+    )
+    out = proc.stdout + proc.stderr
+    if proc.returncode != 0:
+        problems.append("tool exit %d" % proc.returncode)
+    if "16 procedures" not in out:
+        problems.append("did not report 16 procedures")
+    if "0x172e2500" not in out:
+        problems.append("default case 0x172e2500 missing")
+    if "0x172e22d8" not in out:
+        problems.append("procedure 2 (0x172e22d8) missing from the table dump")
+    return problems
+
+
 def run_case(case):
     name, tool, argv, want_n, want_addrs, note = case[:6]
     if tool.startswith("internal:"):
         t0 = time.time()
         fn = {"internal:acl_blob": check_acl_blob,
-              "internal:rdm_map_probe": check_rdm_map_probe}[tool]
+              "internal:rdm_map_probe": check_rdm_map_probe,
+              "internal:rdm_svc_map": check_rdm_svc_map}[tool]
         problems = fn()
         return name, not problems, problems, time.time() - t0, note
     cmd = [sys.executable, str(ROOT / "tools" / tool), *argv]
